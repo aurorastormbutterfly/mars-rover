@@ -100,4 +100,75 @@ describe('scoreService (unit)', () => {
     expect(progress.completedCount).toBe(2);
     expect(progress.levels).toHaveLength(2);
   });
+
+  it('resets a single level for a player without affecting other levels or players', async () => {
+    await service.recordAttempt({
+      playerName: 'Ada',
+      level: 1,
+      moveCount: 6,
+      parMoves: 5,
+      commands: 'FFRFFF',
+    });
+    await service.recordAttempt({
+      playerName: 'Ada',
+      level: 2,
+      moveCount: 8,
+      parMoves: 7,
+      commands: 'FFFRFFFF',
+    });
+    await service.recordAttempt({
+      playerName: 'Grace',
+      level: 1,
+      moveCount: 7,
+      parMoves: 5,
+      commands: 'FFRFFFF',
+    });
+
+    await service.resetLevel('Ada', 1);
+
+    const adaProgress = await service.getPlayerProgress('Ada');
+    expect(adaProgress.completedCount).toBe(1);
+    expect(adaProgress.levels.map((l) => l.level)).toEqual([2]);
+
+    const graceProgress = await service.getPlayerProgress('Grace');
+    expect(graceProgress.completedCount).toBe(1);
+  });
+
+  it('rejects resetting an invalid level outside 1..10', async () => {
+    await expect(service.resetLevel('Ada', 0)).rejects.toThrow(/level/i);
+    await expect(service.resetLevel('Ada', 15)).rejects.toThrow(/level/i);
+  });
+
+  it('resets all levels for a player while leaving other players intact', async () => {
+    await service.recordAttempt({
+      playerName: 'Ada',
+      level: 1,
+      moveCount: 6,
+      parMoves: 5,
+      commands: 'FFRFFF',
+    });
+    await service.recordAttempt({
+      playerName: 'Ada',
+      level: 2,
+      moveCount: 8,
+      parMoves: 7,
+      commands: 'FFFRFFFF',
+    });
+    await service.recordAttempt({
+      playerName: 'Grace',
+      level: 1,
+      moveCount: 7,
+      parMoves: 5,
+      commands: 'FFRFFFF',
+    });
+
+    await service.resetAllLevels('Ada');
+
+    const adaProgress = await service.getPlayerProgress('Ada');
+    expect(adaProgress.completedCount).toBe(0);
+    expect(adaProgress.highestLevel).toBe(0);
+
+    const graceProgress = await service.getPlayerProgress('Grace');
+    expect(graceProgress.completedCount).toBe(1);
+  });
 });

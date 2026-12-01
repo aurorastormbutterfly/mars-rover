@@ -61,6 +61,20 @@ export function createPostgresRepository(pool) {
       return rows.map(mapRow);
     },
 
+    async deleteLevelRecord(playerName, level) {
+      await pool.query(
+        'DELETE FROM level_records WHERE player_name = $1 AND level = $2',
+        [playerName, level]
+      );
+    },
+
+    async deleteAllRecordsByPlayer(playerName) {
+      await pool.query(
+        'DELETE FROM level_records WHERE player_name = $1',
+        [playerName]
+      );
+    },
+
     async getLeaderboard(limit) {
       const { rows } = await pool.query(
         `

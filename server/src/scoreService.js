@@ -13,18 +13,23 @@ export function sanitizePlayerName(raw) {
   return name.length > 0 ? name.slice(0, 50) : 'Explorer';
 }
 
+export function validateLevel(rawLevel) {
+  const level = Number(rawLevel);
+  if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL) {
+    throw new ValidationError(`Level must be an integer between 1 and ${MAX_LEVEL}.`);
+  }
+  return level;
+}
+
 export function validateAttemptInput(input) {
   const playerName = sanitizePlayerName(input?.playerName);
-  const level = Number(input?.level);
+  const level = validateLevel(input?.level);
   const moveCount = Number(input?.moveCount);
   const parMoves = Number(input?.parMoves);
   const commands = String(input?.commands ?? '')
     .toUpperCase()
     .replace(/\s+/g, '');
 
-  if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL) {
-    throw new ValidationError(`Level must be an integer between 1 and ${MAX_LEVEL}.`);
-  }
   if (!Number.isInteger(moveCount) || moveCount <= 0) {
     throw new ValidationError('Move count must be a positive integer.');
   }
@@ -58,6 +63,19 @@ export function createScoreService(repository) {
         maxLevel: MAX_LEVEL,
         levels: sorted,
       };
+    },
+
+    async resetLevel(rawPlayerName, rawLevel) {
+      const playerName = sanitizePlayerName(rawPlayerName);
+      const level = validateLevel(rawLevel);
+      await repository.deleteLevelRecord(playerName, level);
+      return { deleted: true, playerName, level };
+    },
+
+    async resetAllLevels(rawPlayerName) {
+      const playerName = sanitizePlayerName(rawPlayerName);
+      await repository.deleteAllRecordsByPlayer(playerName);
+      return { deleted: true, playerName };
     },
 
     async getLeaderboard(limit = 10) {
@@ -107,6 +125,18 @@ export function createInMemoryRepository() {
 
     async findRecordsByPlayer(playerName) {
       return [...store.values()].filter((r) => r.playerName === playerName);
+    },
+
+    async deleteLevelRecord(playerName, level) {
+      store.delete(`${playerName}::${level}`);
+    },
+
+    async deleteAllRecordsByPlayer(playerName) {
+      for (const [key, rec] of store.entries()) {
+        if (rec.playerName === playerName) {
+          store.delete(key);
+        }
+      }
     },
 
     async getLeaderboard(limit) {

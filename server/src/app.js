@@ -26,6 +26,24 @@ export function createApp({ scoreService, checkDb }) {
     }
   });
 
+  app.delete('/api/progress/:level', async (req, res, next) => {
+    try {
+      const result = await scoreService.resetLevel(req.query.player, req.params.level);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.delete('/api/progress', async (req, res, next) => {
+    try {
+      const result = await scoreService.resetAllLevels(req.query.player);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.post('/api/attempts', async (req, res, next) => {
     try {
       const record = await scoreService.recordAttempt(req.body);

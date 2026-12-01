@@ -92,4 +92,60 @@ describe('Express API (integration)', () => {
     expect(res.body.leaderboard[0].playerName).toBe('Bob');
     expect(res.body.leaderboard[1].playerName).toBe('Alice');
   });
+
+  it('DELETE /api/progress/:level clears only that level for the player', async () => {
+    await request(app).post('/api/attempts').send({
+      playerName: 'RoverAce',
+      level: 1,
+      moveCount: 6,
+      parMoves: 5,
+      commands: 'FFRFFF',
+    });
+    await request(app).post('/api/attempts').send({
+      playerName: 'RoverAce',
+      level: 2,
+      moveCount: 8,
+      parMoves: 7,
+      commands: 'FFFRFFFF',
+    });
+
+    const del = await request(app).delete('/api/progress/1?player=RoverAce');
+    expect(del.status).toBe(200);
+    expect(del.body).toEqual({ deleted: true, playerName: 'RoverAce', level: 1 });
+
+    const progress = await request(app).get('/api/progress?player=RoverAce');
+    expect(progress.body.completedCount).toBe(1);
+    expect(progress.body.levels.map((l) => l.level)).toEqual([2]);
+  });
+
+  it('DELETE /api/progress/:level returns 400 for an invalid level', async () => {
+    const res = await request(app).delete('/api/progress/99?player=RoverAce');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/level/i);
+  });
+
+  it('DELETE /api/progress clears all levels for the player', async () => {
+    await request(app).post('/api/attempts').send({
+      playerName: 'RoverAce',
+      level: 1,
+      moveCount: 6,
+      parMoves: 5,
+      commands: 'FFRFFF',
+    });
+    await request(app).post('/api/attempts').send({
+      playerName: 'RoverAce',
+      level: 3,
+      moveCount: 9,
+      parMoves: 8,
+      commands: 'FFFRFFFFF',
+    });
+
+    const del = await request(app).delete('/api/progress?player=RoverAce');
+    expect(del.status).toBe(200);
+    expect(del.body).toEqual({ deleted: true, playerName: 'RoverAce' });
+
+    const progress = await request(app).get('/api/progress?player=RoverAce');
+    expect(progress.body.completedCount).toBe(0);
+    expect(progress.body.highestLevel).toBe(0);
+  });
 });
