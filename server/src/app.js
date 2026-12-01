@@ -1,0 +1,57 @@
+import express from 'express';
+import { ValidationError } from './scoreService.js';
+
+export function createApp({ scoreService, checkDb }) {
+  const app = express();
+  app.use(express.json());
+
+  app.get('/api/health', async (_req, res) => {
+    try {
+      const ok = await checkDb();
+      if (!ok) {
+        return res.status(503).json({ status: 'degraded', database: 'disconnected' });
+      }
+      return res.status(200).json({ status: 'ok', database: 'connected' });
+    } catch {
+      return res.status(503).json({ status: 'degraded', database: 'disconnected' });
+    }
+  });
+
+  app.get('/api/progress', async (req, res, next) => {
+    try {
+      const progress = await scoreService.getPlayerProgress(req.query.player);
+      res.json(progress);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/attempts', async (req, res, next) => {
+    try {
+      const record = await scoreService.recordAttempt(req.body);
+      res.status(201).json({ record });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/leaderboard', async (req, res, next) => {
+    try {
+      const leaderboard = await scoreService.getLeaderboard(req.query.limit);
+      res.json({ leaderboard });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    if (err instanceof ValidationError) {
+      return res.status(400).json({ error: err.message });
+    }
+    console.error('[API Error]', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  });
+
+  return app;
+}
