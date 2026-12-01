@@ -1,0 +1,8 @@
+# Keep the Docker build context small and avoid leaking local files/secrets
+**/node_modules
+**/dist
+.git
+.env
+.DS_Store
+*.md
+scripts

@@ -1,0 +1,56 @@
+# Orchestrates all 3 layers of the stack on a private Docker network:
+#   Browser -> web (Nginx :8080 -> :80) -> api (Express :3001) -> db (Postgres :5432)
+
+services:
+  # 1. PostgreSQL database using the official Postgres image + env vars
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mars_rover}
+      POSTGRES_USER: ${POSTGRES_USER:-rover}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rover_secret}
+    volumes:
+      # Named volume persists database data across container restarts/rebuilds
+      - postgres_data:/var/lib/postgresql/data
+      # Runs automatically the first time Postgres initializes an empty volume
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rover} -d ${POSTGRES_DB:-mars_rover}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # 2. Express backend API (built from the "api" stage of ./Dockerfile)
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-mars_rover}
+      PGUSER: ${POSTGRES_USER:-rover}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-rover_secret}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # 3. Nginx web server + compiled React app (built from the "web" stage of ./Dockerfile)
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    restart: unless-stopped
+    ports:
+      # Maps host port (default 8080, or 80 on EC2) -> container port 80
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
