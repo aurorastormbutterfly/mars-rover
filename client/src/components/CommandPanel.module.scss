@@ -1,0 +1,131 @@
+@use '../styles/variables' as *;
+
+.panel {
+  background: $bg-panel;
+  border: 1px solid $border-subtle;
+  border-radius: $radius-md;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.headerRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: $text-muted;
+}
+
+.legend {
+  font-size: 0.78rem;
+  color: $text-muted;
+  font-family: $font-mono;
+}
+
+.input {
+  width: 100%;
+  padding: 0.75rem 0.9rem;
+  border-radius: $radius-sm;
+  border: 1px solid $border-subtle;
+  background: $bg-deep;
+  color: $text-primary;
+  font-family: $font-mono;
+  font-size: 1.05rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+
+  &:focus {
+    outline: none;
+    border-color: $mars-orange;
+  }
+}
+
+.error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: $mars-danger;
+}
+
+.quickControls {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.45rem;
+}
+
+.cmdButton {
+  padding: 0.5rem 0.25rem;
+  border-radius: $radius-sm;
+  border: 1px solid $border-subtle;
+  background: $bg-elevated;
+  color: $text-primary;
+  font-family: $font-mono;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+
+  &:hover:not(:disabled) {
+    background: #312a3a;
+    border-color: $mars-orange;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.primaryButton {
+  flex: 1 1 160px;
+  padding: 0.7rem 1.1rem;
+  border: none;
+  border-radius: $radius-sm;
+  background: $mars-orange;
+  color: #161110;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease;
+
+  &:hover:not(:disabled) {
+    background: $mars-orange-hover;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.secondaryButton {
+  padding: 0.7rem 0.95rem;
+  border: 1px solid $border-subtle;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: $text-primary;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+
+  &:hover:not(:disabled) {
+    border-color: $text-muted;
+    background: $bg-elevated;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}

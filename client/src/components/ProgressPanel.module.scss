@@ -1,0 +1,155 @@
+@use '../styles/variables' as *;
+
+.panel {
+  background: $bg-panel;
+  border: 1px solid $border-subtle;
+  border-radius: $radius-md;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sectionTitle {
+  margin: 0 0 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: $text-muted;
+}
+
+.callsignRow {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.callsignInput {
+  flex: 1;
+  padding: 0.45rem 0.7rem;
+  border-radius: $radius-sm;
+  border: 1px solid $border-subtle;
+  background: $bg-deep;
+  color: $text-primary;
+  font-size: 0.92rem;
+
+  &:focus {
+    outline: none;
+    border-color: $mars-orange;
+  }
+}
+
+.summary {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.stat {
+  flex: 1;
+  background: $bg-elevated;
+  border: 1px solid $border-subtle;
+  border-radius: $radius-sm;
+  padding: 0.65rem 0.75rem;
+}
+
+.statLabel {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  color: $text-muted;
+}
+
+.statValue {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-family: $font-mono;
+  color: $mars-amber;
+}
+
+.levelGrid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.45rem;
+}
+
+.levelButton {
+  padding: 0.5rem 0.25rem;
+  border-radius: $radius-sm;
+  border: 1px solid $border-subtle;
+  background: $bg-elevated;
+  color: $text-primary;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  transition: border-color 120ms ease, background 120ms ease;
+
+  &:hover {
+    border-color: $mars-orange;
+  }
+}
+
+.levelActive {
+  border-color: $mars-orange;
+  background: rgba(232, 111, 58, 0.2);
+}
+
+.levelDone {
+  border-color: rgba(56, 178, 123, 0.65);
+}
+
+.levelNum {
+  font-weight: 700;
+  font-family: $font-mono;
+  font-size: 0.88rem;
+}
+
+.levelBest {
+  font-size: 0.68rem;
+  font-family: $font-mono;
+  color: $mars-success;
+}
+
+.levelEmpty {
+  font-size: 0.68rem;
+  color: $text-muted;
+}
+
+.leaderboard {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.leaderItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.45rem 0.65rem;
+  border-radius: $radius-sm;
+  background: $bg-elevated;
+  font-size: 0.84rem;
+}
+
+.leaderMeta {
+  font-family: $font-mono;
+  font-size: 0.78rem;
+  color: $text-muted;
+}
+
+.offlineNotice {
+  margin: 0;
+  font-size: 0.8rem;
+  color: $mars-amber;
+  background: rgba(244, 185, 66, 0.1);
+  border: 1px solid rgba(244, 185, 66, 0.35);
+  border-radius: $radius-sm;
+  padding: 0.5rem 0.7rem;
+}

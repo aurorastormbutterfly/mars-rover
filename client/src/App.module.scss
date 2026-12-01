@@ -1,0 +1,95 @@
+@use './styles/variables' as *;
+
+.page {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.4rem;
+  border-bottom: 1px solid $border-subtle;
+  padding-bottom: 1rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.65rem;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.92rem;
+  color: $text-muted;
+}
+
+.badge {
+  font-family: $font-mono;
+  font-size: 0.82rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(232, 111, 58, 0.16);
+  border: 1px solid rgba(232, 111, 58, 0.45);
+  color: $mars-orange-hover;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(290px, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+
+  @media (max-width: 820px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.leftColumn,
+.rightColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.statusBanner {
+  padding: 0.85rem 1rem;
+  border-radius: $radius-md;
+  border: 1px solid $border-subtle;
+  background: $bg-panel;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.92rem;
+}
+
+.statusSuccess {
+  border-color: rgba(56, 178, 123, 0.65);
+  background: rgba(56, 178, 123, 0.12);
+}
+
+.statusError {
+  border-color: rgba(224, 82, 82, 0.65);
+  background: rgba(224, 82, 82, 0.12);
+}
+
+.nextButton {
+  padding: 0.45rem 0.85rem;
+  border-radius: $radius-sm;
+  border: none;
+  background: $mars-success;
+  color: #0d1d15;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+}
