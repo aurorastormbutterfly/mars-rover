@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { generateBoard, MAX_LEVEL } from './game/boardGenerator.js';
+import {
+  getBoardForLevel,
+  regenerateBoardForLevel,
+  loadBoardCache,
+  saveBoardCache,
+} from './game/boardCache.js';
 import { parseCommands, simulateRoute } from './game/rover.js';
 import { fetchLeaderboard, fetchProgress, saveAttempt } from './api/client.js';
 import RoverGrid from './components/RoverGrid.jsx';
@@ -28,12 +34,18 @@ function writeStoredPlayer(name) {
 export default function App() {
   const [playerName, setPlayerName] = useState(readStoredPlayer);
   const [level, setLevel] = useState(1);
-  const [board, setBoard] = useState(() => generateBoard(1));
+  const [boardsByLevel, setBoardsByLevel] = useState(() => {
+    const stored = loadBoardCache(window.localStorage);
+    const { cache } = getBoardForLevel(stored, 1, generateBoard);
+    saveBoardCache(window.localStorage, cache);
+    return cache;
+  });
+  const board = boardsByLevel[level];
   const [commandInput, setCommandInput] = useState('');
   const [simulation, setSimulation] = useState(null);
   const [runId, setRunId] = useState(0);
   const [isAnimating, setIsAnimating] = useState(false);
-  const [roverPos, setRoverPos] = useState(board.start);
+  const [roverPos, setRoverPos] = useState(() => board.start);
   const [status, setStatus] = useState({
     type: 'info',
     text: 'Plot a route from Pad A to Beacon B using F, B, L, and R.',
@@ -66,18 +78,45 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [playerName, loadBackendData]);
 
-  function startLevel(nextLevel) {
-    const freshBoard = generateBoard(nextLevel);
-    setLevel(nextLevel);
-    setBoard(freshBoard);
-    setRoverPos(freshBoard.start);
+  function applyBoard(targetLevel, nextBoard, nextCache, statusText) {
+    setLevel(targetLevel);
+    if (nextCache !== boardsByLevel) {
+      setBoardsByLevel(nextCache);
+      saveBoardCache(window.localStorage, nextCache);
+    }
+    setRoverPos(nextBoard.start);
     setSimulation(null);
     setCommandInput('');
     setIsAnimating(false);
-    setStatus({
-      type: 'info',
-      text: `Level ${nextLevel} (${freshBoard.gridSize}×${freshBoard.gridSize}) — navigate from A to B.`,
-    });
+    setStatus({ type: 'info', text: statusText });
+  }
+
+  function startLevel(nextLevel) {
+    const { board: nextBoard, cache: nextCache } = getBoardForLevel(
+      boardsByLevel,
+      nextLevel,
+      generateBoard
+    );
+    applyBoard(
+      nextLevel,
+      nextBoard,
+      nextCache,
+      `Level ${nextLevel} (${nextBoard.gridSize}×${nextBoard.gridSize}) - navigate from A to B.`
+    );
+  }
+
+  function handleNewBoard() {
+    const { board: freshBoard, cache: nextCache } = regenerateBoardForLevel(
+      boardsByLevel,
+      level,
+      generateBoard
+    );
+    applyBoard(
+      level,
+      freshBoard,
+      nextCache,
+      `Generated a new Level ${level} (${freshBoard.gridSize}×${freshBoard.gridSize}) board.`
+    );
   }
 
   function handleResetRover() {
@@ -213,7 +252,7 @@ export default function App() {
             onChange={setCommandInput}
             onRun={handleRunRoute}
             onReset={handleResetRover}
-            onNewBoard={() => startLevel(level)}
+            onNewBoard={handleNewBoard}
             isAnimating={isAnimating}
           />
 
