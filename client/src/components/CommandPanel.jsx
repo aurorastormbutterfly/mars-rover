@@ -7,6 +7,7 @@ export default function CommandPanel({
   onRun,
   onReset,
   onNewBoard,
+  onResetAll,
   isAnimating,
 }) {
   const parsed = parseCommands(value);
@@ -130,6 +131,14 @@ export default function CommandPanel({
           disabled={isAnimating}
         >
           New Board
+        </button>
+        <button
+          type="button"
+          className={styles.dangerButton}
+          onClick={onResetAll}
+          disabled={isAnimating}
+        >
+          Reset All Levels
         </button>
       </div>
     </form>

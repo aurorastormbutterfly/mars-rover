@@ -37,11 +37,32 @@ describe('CommandPanel', () => {
         onRun={() => {}}
         onReset={() => {}}
         onNewBoard={() => {}}
+        onResetAll={() => {}}
         isAnimating={false}
       />
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent(/invalid/i);
     expect(screen.getByRole('button', { name: /launch route/i })).toBeDisabled();
+  });
+
+  it('triggers onResetAll when Reset All Levels is clicked', async () => {
+    const user = userEvent.setup();
+    const onResetAll = vi.fn();
+
+    render(
+      <CommandPanel
+        value=""
+        onChange={() => {}}
+        onRun={() => {}}
+        onReset={() => {}}
+        onNewBoard={() => {}}
+        onResetAll={onResetAll}
+        isAnimating={false}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /reset all levels/i }));
+    expect(onResetAll).toHaveBeenCalledTimes(1);
   });
 });

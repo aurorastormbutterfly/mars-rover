@@ -335,7 +335,7 @@ export default function RoverGrid({
           Target B: <strong className={styles.metaHighlight}>({board.goal.x}, {board.goal.y})</strong>
         </span>
         <span>
-          Optimal Par: <strong className={styles.metaHighlight}>{board.parMoves} cmds</strong>
+          Optimal: <strong className={styles.metaHighlight}>{board.parMoves} cmds</strong>
         </span>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   getBoardForLevel,
   regenerateBoardForLevel,
+  resetAllBoards,
   loadBoardCache,
   saveBoardCache,
 } from './boardCache.js';
@@ -71,5 +72,17 @@ describe('boardCache', () => {
     const corruptStorage = { getItem: () => '{bad json' };
     expect(loadBoardCache(corruptStorage)).toEqual({});
     expect(loadBoardCache(null)).toEqual({});
+  });
+
+  it('clears all cached levels and generates a fresh level 1 board on resetAllBoards', () => {
+    let seq = 1;
+    const generator = vi.fn((level) => makeFakeBoard(level, seq++));
+
+    const { board, cache } = resetAllBoards(generator);
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(generator).toHaveBeenCalledWith(1);
+    expect(board.level).toBe(1);
+    expect(Object.keys(cache)).toEqual(['1']);
+    expect(cache[1]).toBe(board);
   });
 });

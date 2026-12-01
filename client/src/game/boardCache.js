@@ -22,6 +22,14 @@ export function regenerateBoardForLevel(cache, level, generator = generateBoard)
   };
 }
 
+export function resetAllBoards(generator = generateBoard) {
+  const board = generator(1);
+  return {
+    board,
+    cache: { 1: board },
+  };
+}
+
 export function loadBoardCache(storage) {
   try {
     if (!storage || typeof storage.getItem !== 'function') {

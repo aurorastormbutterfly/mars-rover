@@ -3,14 +3,22 @@ import { generateBoard, MAX_LEVEL } from './game/boardGenerator.js';
 import {
   getBoardForLevel,
   regenerateBoardForLevel,
+  resetAllBoards,
   loadBoardCache,
   saveBoardCache,
 } from './game/boardCache.js';
 import { parseCommands, simulateRoute } from './game/rover.js';
-import { fetchLeaderboard, fetchProgress, saveAttempt } from './api/client.js';
+import {
+  deleteAllProgress,
+  deleteLevelProgress,
+  fetchLeaderboard,
+  fetchProgress,
+  saveAttempt,
+} from './api/client.js';
 import RoverGrid from './components/RoverGrid.jsx';
 import CommandPanel from './components/CommandPanel.jsx';
 import ProgressPanel from './components/ProgressPanel.jsx';
+import ConfirmDialog from './components/ConfirmDialog.jsx';
 import styles from './App.module.scss';
 
 const PLAYER_STORAGE_KEY = 'mars_rover_player';
@@ -54,6 +62,7 @@ export default function App() {
   const [progress, setProgress] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   const [apiOffline, setApiOffline] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
 
   const loadBackendData = useCallback(async (activePlayer) => {
     try {
@@ -105,7 +114,17 @@ export default function App() {
     );
   }
 
-  function handleNewBoard() {
+  async function confirmNewBoard() {
+    setPendingAction(null);
+    const activePlayer = playerName.trim() || 'Explorer';
+
+    try {
+      await deleteLevelProgress(activePlayer, level);
+      await loadBackendData(activePlayer);
+    } catch {
+      setApiOffline(true);
+    }
+
     const { board: freshBoard, cache: nextCache } = regenerateBoardForLevel(
       boardsByLevel,
       level,
@@ -115,7 +134,27 @@ export default function App() {
       level,
       freshBoard,
       nextCache,
-      `Generated a new Level ${level} (${freshBoard.gridSize}×${freshBoard.gridSize}) board.`
+      `Generated a new Level ${level} (${freshBoard.gridSize}×${freshBoard.gridSize}) board and reset its score.`
+    );
+  }
+
+  async function confirmResetAll() {
+    setPendingAction(null);
+    const activePlayer = playerName.trim() || 'Explorer';
+
+    try {
+      await deleteAllProgress(activePlayer);
+      await loadBackendData(activePlayer);
+    } catch {
+      setApiOffline(true);
+    }
+
+    const { board: freshLevel1, cache: nextCache } = resetAllBoards(generateBoard);
+    applyBoard(
+      1,
+      freshLevel1,
+      nextCache,
+      'Reset all levels and generated fresh boards starting at Level 1.'
     );
   }
 
@@ -172,7 +211,7 @@ export default function App() {
 
       setStatus({
         type: 'success',
-        text: `Beacon reached in ${result.moveCount} commands (Par ${board.parMoves}).${recordNote}`,
+        text: `Beacon reached in ${result.moveCount} commands (Optimal: ${board.parMoves}).${recordNote}`,
       });
       return;
     }
@@ -252,7 +291,8 @@ export default function App() {
             onChange={setCommandInput}
             onRun={handleRunRoute}
             onReset={handleResetRover}
-            onNewBoard={handleNewBoard}
+            onNewBoard={() => setPendingAction('new_board')}
+            onResetAll={() => setPendingAction('reset_all')}
             isAnimating={isAnimating}
           />
 
@@ -267,6 +307,26 @@ export default function App() {
           />
         </section>
       </main>
+
+      {pendingAction === 'new_board' && (
+        <ConfirmDialog
+          title={`Generate a new Level ${level} board?`}
+          message={`This will replace the current Level ${level} layout and reset your saved best score for this level.`}
+          confirmLabel="New Board"
+          onConfirm={confirmNewBoard}
+          onCancel={() => setPendingAction(null)}
+        />
+      )}
+
+      {pendingAction === 'reset_all' && (
+        <ConfirmDialog
+          title="Reset all levels?"
+          message={`This will clear all saved scores for ${playerName.trim() || 'Explorer'} and generate fresh boards for every level.`}
+          confirmLabel="Reset All"
+          onConfirm={confirmResetAll}
+          onCancel={() => setPendingAction(null)}
+        />
+      )}
     </div>
   );
 }

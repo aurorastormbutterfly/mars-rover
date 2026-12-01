@@ -1,36 +1,38 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as boardGenerator from './game/boardGenerator.js';
 import App from './App.jsx';
 
 describe('App', () => {
+  let fetchMock;
+
   beforeEach(() => {
     vi.restoreAllMocks();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              playerName: 'Explorer',
-              highestLevel: 0,
-              completedCount: 0,
-              maxLevel: 10,
-              levels: [],
-              leaderboard: [],
-            }),
-        })
-      )
+    fetchMock = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            playerName: 'Explorer',
+            highestLevel: 0,
+            completedCount: 0,
+            maxLevel: 10,
+            levels: [],
+            leaderboard: [],
+          }),
+      })
     );
+    vi.stubGlobal('fetch', fetchMock);
   });
 
-  it('renders Mars Rover Mission Control header, grid, and controls without crashing', () => {
+  it('renders Mars Rover Mission Control header, grid, controls, and Optimal label', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: /mars rover mission control/i })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /mars rover level 1 grid/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/route commands/i)).toBeInTheDocument();
+    expect(screen.getByText(/optimal:/i)).toBeInTheDocument();
+    expect(screen.queryByText(/par/i)).not.toBeInTheDocument();
   });
 
   it('remembers generated boards when switching away from a level and returning to it', async () => {
@@ -41,34 +43,81 @@ describe('App', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenLastCalledWith(1);
 
-    // Go to Level 2 -> generates Level 2 once
     await user.click(screen.getByRole('button', { name: /^L2\b/i }));
     expect(spy).toHaveBeenCalledTimes(2);
     expect(spy).toHaveBeenLastCalledWith(2);
 
-    // Return to Level 1 -> must reuse remembered Level 1 board, NOT regenerate
     await user.click(screen.getByRole('button', { name: /^L1\b/i }));
     expect(spy).toHaveBeenCalledTimes(2);
 
-    // Return to Level 2 -> must reuse remembered Level 2 board too
     await user.click(screen.getByRole('button', { name: /^L2\b/i }));
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
-  it('generates and remembers a fresh board only when New Board is clicked', async () => {
+  it('asks for confirmation on New Board, does nothing on cancel, and resets level score on confirm', async () => {
     const user = userEvent.setup();
     const spy = vi.spyOn(boardGenerator, 'generateBoard');
 
     render(<App />);
     expect(spy).toHaveBeenCalledTimes(1);
 
+    // Click New Board -> opens confirmation modal
     await user.click(screen.getByRole('button', { name: /new board/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(/reset.*score/i);
+
+    // Cancel -> board is NOT regenerated and DELETE is NOT called
+    await user.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // Open again and Confirm -> calls DELETE /api/progress/1 and regenerates board
+    await user.click(screen.getByRole('button', { name: /new board/i }));
+    const dialog2 = screen.getByRole('dialog');
+    await user.click(within(dialog2).getByRole('button', { name: /confirm|new board/i }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(spy).toHaveBeenCalledTimes(2);
     expect(spy).toHaveBeenLastCalledWith(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/progress/1?player=Explorer',
+      expect.objectContaining({ method: 'DELETE' })
+    );
 
-    // Switching away and back should now remember the newly generated Level 1 board
+    // Switching away and back should remember the newly generated Level 1 board
     await user.click(screen.getByRole('button', { name: /^L2\b/i }));
     await user.click(screen.getByRole('button', { name: /^L1\b/i }));
-    expect(spy).toHaveBeenCalledTimes(3); // 1 (initial L1) + 1 (New Board L1) + 1 (initial L2)
+    expect(spy).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks for confirmation on Reset All Levels, clears all scores and boards, and returns to Level 1', async () => {
+    const user = userEvent.setup();
+    const spy = vi.spyOn(boardGenerator, 'generateBoard');
+
+    render(<App />);
+    // Visit Level 2 first so both L1 and L2 are cached
+    await user.click(screen.getByRole('button', { name: /^L2\b/i }));
+    expect(spy).toHaveBeenCalledTimes(2);
+
+    // Click Reset All Levels and confirm
+    await user.click(screen.getByRole('button', { name: /reset all levels/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(/all levels/i);
+    await user.click(within(dialog).getByRole('button', { name: /confirm|reset all/i }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/progress?player=Explorer',
+      expect.objectContaining({ method: 'DELETE' })
+    );
+    // Should now be back on Level 1 with a freshly generated board
+    expect(screen.getByRole('img', { name: /mars rover level 1 grid/i })).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenLastCalledWith(1);
+
+    // Clicking L2 again must generate a fresh Level 2 board since cache was cleared
+    await user.click(screen.getByRole('button', { name: /^L2\b/i }));
+    expect(spy).toHaveBeenCalledTimes(4);
+    expect(spy).toHaveBeenLastCalledWith(2);
   });
 });

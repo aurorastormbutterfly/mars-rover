@@ -29,3 +29,17 @@ export function saveAttempt({ playerName, level, moveCount, parMoves, commands }
 export function fetchLeaderboard() {
   return requestJson('/leaderboard');
 }
+
+export function deleteLevelProgress(playerName, level) {
+  const query = encodeURIComponent(playerName);
+  return requestJson(`/progress/${level}?player=${query}`, {
+    method: 'DELETE',
+  });
+}
+
+export function deleteAllProgress(playerName) {
+  const query = encodeURIComponent(playerName);
+  return requestJson(`/progress?player=${query}`, {
+    method: 'DELETE',
+  });
+}

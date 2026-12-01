@@ -129,3 +129,23 @@
     cursor: not-allowed;
   }
 }
+
+.dangerButton {
+  padding: 0.7rem 0.95rem;
+  border: 1px solid rgba(224, 82, 82, 0.45);
+  border-radius: $radius-sm;
+  background: transparent;
+  color: #f09090;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+
+  &:hover:not(:disabled) {
+    border-color: $mars-danger;
+    background: rgba(224, 82, 82, 0.14);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
