@@ -19,6 +19,7 @@ import RoverGrid from './components/RoverGrid.jsx';
 import CommandPanel from './components/CommandPanel.jsx';
 import ProgressPanel from './components/ProgressPanel.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
+import ScanReport from './components/ScanReport.jsx';
 import styles from './App.module.scss';
 
 const PLAYER_STORAGE_KEY = 'mars_rover_player';
@@ -63,6 +64,7 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [apiOffline, setApiOffline] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
+  const [lastReport, setLastReport] = useState(null);
 
   const loadBackendData = useCallback(async (activePlayer) => {
     try {
@@ -95,6 +97,7 @@ export default function App() {
     }
     setRoverPos(nextBoard.start);
     setSimulation(null);
+    setLastReport(null);
     setCommandInput('');
     setIsAnimating(false);
     setStatus({ type: 'info', text: statusText });
@@ -160,6 +163,7 @@ export default function App() {
 
   function handleResetRover() {
     setSimulation(null);
+    setLastReport(null);
     setRoverPos(board.start);
     setIsAnimating(false);
     setStatus({
@@ -182,6 +186,7 @@ export default function App() {
 
     setRoverPos(board.start);
     setSimulation(result);
+    setLastReport(null);
     setRunId((n) => n + 1);
     setIsAnimating(true);
     setStatus({ type: 'info', text: 'Transmitting route commands to rover…' });
@@ -189,6 +194,7 @@ export default function App() {
 
   async function handleAnimationEnd(result) {
     setIsAnimating(false);
+    setLastReport(result.scanReport ?? null);
 
     if (result.outcome === 'reached_goal') {
       const cleanedCommands = parseCommands(commandInput).commands.join('');
@@ -232,9 +238,17 @@ export default function App() {
       return;
     }
 
+    if (result.scanReport?.overshotTarget) {
+      setStatus({
+        type: 'error',
+        text: `Overshot Beacon B and stopped at (${result.finalPosition.x}, ${result.finalPosition.y}). Scan report failed target check.`,
+      });
+      return;
+    }
+
     setStatus({
       type: 'error',
-      text: `Stopped at (${result.finalPosition.x}, ${result.finalPosition.y}) — short of Beacon B.`,
+      text: `Stopped at (${result.finalPosition.x}, ${result.finalPosition.y}) — scan report did not detect Beacon B.`,
     });
   }
 
@@ -283,6 +297,8 @@ export default function App() {
               </button>
             )}
           </div>
+
+          <ScanReport report={lastReport} />
         </section>
 
         <section className={styles.rightColumn}>

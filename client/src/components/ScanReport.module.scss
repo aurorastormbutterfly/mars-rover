@@ -1,0 +1,86 @@
+@use '../styles/variables' as *;
+
+.card {
+  background: $bg-panel;
+  border: 1px solid $border-subtle;
+  border-radius: $radius-md;
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cardMatch {
+  border-color: rgba(56, 178, 123, 0.55);
+}
+
+.cardMismatch {
+  border-color: rgba(244, 185, 66, 0.55);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: $text-muted;
+}
+
+.badge {
+  font-family: $font-mono;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+.badgeMatch {
+  background: rgba(56, 178, 123, 0.18);
+  color: $mars-success;
+}
+
+.badgeMismatch {
+  background: rgba(224, 82, 82, 0.18);
+  color: #f09090;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.85rem;
+  margin: 0;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+
+  dt {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $text-muted;
+  }
+
+  dd {
+    margin: 0;
+    font-family: $font-mono;
+    font-size: 0.84rem;
+    color: $text-primary;
+  }
+}
+
+.overshootNote {
+  margin: 0;
+  font-size: 0.82rem;
+  color: $mars-amber;
+}
