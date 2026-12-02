@@ -1,0 +1,88 @@
+name: CI and Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ci:
+    name: Test and Verify Docker Stack
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and test client
+        run: |
+          npm --prefix client ci
+          npm --prefix client test
+
+      - name: Install and test server
+        run: |
+          npm --prefix server ci
+          npm --prefix server test
+
+      - name: Build and start Docker Compose stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --build
+
+      - name: Wait for app to become healthy
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/api/health > /dev/null; then
+              echo "Stack is healthy!"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+
+      - name: Run E2E smoke test against Docker stack
+        run: ./scripts/smoke-test.sh http://localhost:8080
+
+      - name: Tear down Docker stack
+        if: always()
+        run: docker compose down -v
+
+  deploy:
+    name: Deploy to GCP VM
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Deploy latest code to GCP VM over SSH
+        env:
+          GCP_HOST: ${{ secrets.GCP_HOST }}
+          GCP_USER: ${{ secrets.GCP_USER }}
+          GCP_SSH_KEY: ${{ secrets.GCP_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$GCP_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$GCP_HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key "${GCP_USER}@${GCP_HOST}" \
+            "cd ~/mars-rover && git pull origin main && docker compose up -d --build"
+
+      - name: Verify live site with E2E smoke test
+        run: |
+          for i in $(seq 1 20); do
+            if curl -fsS https://mars-rover.fern-leigh.dev/api/health > /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          ./scripts/smoke-test.sh https://mars-rover.fern-leigh.dev
