@@ -201,5 +201,36 @@ describe('Express API (integration)', () => {
       .delete('/api/progress?player=CommanderFern')
       .set('Authorization', `Bearer ${claim.body.token}`);
     expect(authReset.status).toBe(200);
+
+    // Deleting the player without the token gets 401
+    const unauthDelete = await request(app).delete('/api/players/CommanderFern');
+    expect(unauthDelete.status).toBe(401);
+
+    // Deleting the player with the token removes both player lock and scores
+    await request(app)
+      .post('/api/attempts')
+      .set('Authorization', `Bearer ${claim.body.token}`)
+      .send({
+        playerName: 'CommanderFern',
+        level: 1,
+        moveCount: 6,
+        parMoves: 5,
+        commands: 'FFRFFF',
+      });
+
+    const authDelete = await request(app)
+      .delete('/api/players/CommanderFern')
+      .set('Authorization', `Bearer ${claim.body.token}`);
+    expect(authDelete.status).toBe(200);
+    expect(authDelete.body).toEqual({ deleted: true, playerName: 'CommanderFern' });
+
+    const progressAfter = await request(app).get('/api/progress?player=CommanderFern');
+    expect(progressAfter.body.completedCount).toBe(0);
+
+    // Callsign can now be claimed fresh with a different PIN
+    const reclaim = await request(app)
+      .post('/api/auth/claim')
+      .send({ playerName: 'CommanderFern', pin: '9876' });
+    expect(reclaim.status).toBe(201);
   });
 });

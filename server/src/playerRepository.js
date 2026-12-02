@@ -28,5 +28,9 @@ export function createPostgresPlayerRepository(pool) {
         pinHash: rows[0].pin_hash,
       };
     },
+
+    async deleteByNameLower(nameLower) {
+      await pool.query('DELETE FROM players WHERE player_name_lower = $1', [nameLower]);
+    },
   };
 }

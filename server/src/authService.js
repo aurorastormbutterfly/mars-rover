@@ -118,6 +118,20 @@ export function createAuthService(playerRepository, { secret = 'dev-session-secr
         throw new AuthError('This callsign is locked with a PIN. Unlock it first.');
       }
     },
+
+    async deletePlayer(rawName, bearerToken) {
+      const name = String(rawName ?? '').trim();
+      if (!name) {
+        throw new ValidationError('Callsign is required.');
+      }
+      if (name.toLowerCase() === GUEST_NAME_LOWER) {
+        throw new ValidationError('Cannot delete the shared Explorer guest account.');
+      }
+
+      await this.assertAuthorized(name, bearerToken);
+      await playerRepository.deleteByNameLower(name.toLowerCase());
+      return { deleted: true, playerName: name };
+    },
   };
 }
 
@@ -133,6 +147,10 @@ export function createInMemoryPlayerRepository() {
       const record = { playerName, playerNameLower, pinHash };
       players.set(playerNameLower, record);
       return record;
+    },
+
+    async deleteByNameLower(nameLower) {
+      players.delete(nameLower);
     },
   };
 }

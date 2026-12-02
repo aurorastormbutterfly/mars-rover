@@ -33,6 +33,19 @@ export function createApp({ scoreService, authService, checkDb }) {
     }
   });
 
+  app.delete('/api/players/:playerName', async (req, res, next) => {
+    try {
+      const { playerName } = req.params;
+      if (authService) {
+        await authService.deletePlayer(playerName, extractBearerToken(req));
+      }
+      await scoreService.resetAllLevels(playerName);
+      res.json({ deleted: true, playerName });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get('/api/progress', async (req, res, next) => {
     try {
       const progress = await scoreService.getPlayerProgress(req.query.player);
