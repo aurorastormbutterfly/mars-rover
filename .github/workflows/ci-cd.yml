@@ -10,6 +10,10 @@ jobs:
   ci:
     name: Test and Verify Docker Stack
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: true
 
     steps:
       - name: Check out repository
@@ -59,6 +63,10 @@ jobs:
     needs: ci
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
 
     steps:
       - name: Check out repository
@@ -74,7 +82,11 @@ jobs:
           printf '%s\n' "$GCP_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "$GCP_HOST" >> ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key "${GCP_USER}@${GCP_HOST}" \
+          ssh -i ~/.ssh/deploy_key \
+            -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=4 \
+            "${GCP_USER}@${GCP_HOST}" \
             "cd ~/mars-rover && git pull origin main && docker compose up -d --build"
 
       - name: Verify live site with E2E smoke test
