@@ -34,10 +34,18 @@ describe('authService (unit)', () => {
     ).rejects.toThrow(/already taken|incorrect pin/i);
   });
 
-  it('rejects PINs shorter than 4 characters and reserves Explorer as guest', async () => {
+  it('rejects PINs that are not exactly 4 digits and reserves Explorer as guest', async () => {
     await expect(
       auth.claimOrUnlock({ playerName: 'Ada', pin: '12' })
-    ).rejects.toThrow(/at least 4/i);
+    ).rejects.toThrow(/4 digits/i);
+
+    await expect(
+      auth.claimOrUnlock({ playerName: 'Ada', pin: '12345' })
+    ).rejects.toThrow(/4 digits/i);
+
+    await expect(
+      auth.claimOrUnlock({ playerName: 'Ada', pin: 'abcd' })
+    ).rejects.toThrow(/4 digits/i);
 
     await expect(
       auth.claimOrUnlock({ playerName: 'Explorer', pin: '1234' })

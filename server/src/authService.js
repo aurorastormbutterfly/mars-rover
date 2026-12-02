@@ -70,8 +70,8 @@ export function createAuthService(playerRepository, { secret = 'dev-session-secr
           'Explorer is reserved as the shared guest account. Pick your own callsign to lock it with a PIN.'
         );
       }
-      if (pin.length < 4 || pin.length > 32) {
-        throw new ValidationError('PIN must be at least 4 characters.');
+      if (!/^\d{4}$/.test(pin)) {
+        throw new ValidationError('PIN must be exactly 4 digits.');
       }
 
       const existing = await playerRepository.findByNameLower(playerName.toLowerCase());
