@@ -60,6 +60,7 @@ export default function CommandPanel({
         <Tooltip
           text="Rotate the rover 90° anti-clockwise in place."
           align="left"
+          position="bottom"
           fullWidth
         >
           <button
@@ -75,6 +76,7 @@ export default function CommandPanel({
 
         <Tooltip
           text="Move forward one tile in the direction the orange nose arrow is pointing."
+          position="bottom"
           fullWidth
         >
           <button
@@ -88,7 +90,7 @@ export default function CommandPanel({
           </button>
         </Tooltip>
 
-        <Tooltip text="Rotate the rover 90° clockwise in place." fullWidth>
+        <Tooltip text="Rotate the rover 90° clockwise in place." position="bottom" fullWidth>
           <button
             type="button"
             className={styles.cmdButton}
@@ -102,6 +104,7 @@ export default function CommandPanel({
 
         <Tooltip
           text="Reverse one tile opposite to the direction the orange nose arrow is pointing."
+          position="bottom"
           fullWidth
         >
           <button
@@ -115,7 +118,7 @@ export default function CommandPanel({
           </button>
         </Tooltip>
 
-        <Tooltip text="Remove the last command from your route." fullWidth>
+        <Tooltip text="Remove the last command from your route." position="bottom" fullWidth>
           <button
             type="button"
             className={styles.cmdButton}
@@ -127,7 +130,12 @@ export default function CommandPanel({
           </button>
         </Tooltip>
 
-        <Tooltip text="Clear all commands from the route input." align="right" fullWidth>
+        <Tooltip
+          text="Clear all commands from the route input."
+          align="right"
+          position="bottom"
+          fullWidth
+        >
           <button
             type="button"
             className={styles.cmdButton}

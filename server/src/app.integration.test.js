@@ -154,7 +154,7 @@ describe('Express API (integration)', () => {
     expect(progress.body.highestLevel).toBe(0);
   });
 
-  it('locks a claimed callsign behind its PIN and blocks unauthorized writes or resets', async () => {
+  it('locks a claimed callsign behind its PIN and blocks unauthorised writes or resets', async () => {
     // Claim callsign with a PIN
     const claim = await request(app)
       .post('/api/auth/claim')

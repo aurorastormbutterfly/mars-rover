@@ -13,7 +13,7 @@ services:
     volumes:
       # Named volume persists database data across container restarts/rebuilds
       - postgres_data:/var/lib/postgresql/data
-      # Runs automatically the first time Postgres initializes an empty volume
+      # Runs automatically the first time Postgres initialises an empty volume
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rover} -d ${POSTGRES_DB:-mars_rover}"]
@@ -47,7 +47,7 @@ services:
       target: web
     restart: unless-stopped
     ports:
-      # Maps host port (default 8080, or 80 on EC2) -> container port 80
+      # Maps host port (default 8080) -> container port 80
       - "${APP_PORT:-8080}:80"
     depends_on:
       - api

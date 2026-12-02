@@ -97,5 +97,16 @@ describe('CommandPanel', () => {
     expect(screen.getByRole('button', { name: /reset all levels/i })).toHaveAccessibleDescription(
       /wipe all saved scores/i
     );
+
+    // Quick-control tooltips open below the buttons so they never obscure the route input
+    const moveTooltips = [
+      screen.getByText(/90° anti-clockwise/i),
+      screen.getByText(/move forward one tile/i),
+      screen.getByText(/90° clockwise/i),
+      screen.getByText(/reverse one tile/i),
+    ];
+    for (const tip of moveTooltips) {
+      expect(tip).toHaveAttribute('data-position', 'bottom');
+    }
   });
 });

@@ -12,7 +12,7 @@ import {
 
 describe('Mars Rover Engine', () => {
   describe('parseCommands', () => {
-    it('normalizes lowercase input and strips whitespace', () => {
+    it('normalises lowercase input and strips whitespace', () => {
       const result = parseCommands(' f f r l b ');
       expect(result).toEqual({
         valid: true,
@@ -34,7 +34,7 @@ describe('Mars Rover Engine', () => {
   });
 
   describe('turning', () => {
-    it('rotates counter-clockwise on turnLeft', () => {
+    it('rotates anti-clockwise on turnLeft', () => {
       expect(turnLeft('N')).toBe('W');
       expect(turnLeft('W')).toBe('S');
       expect(turnLeft('S')).toBe('E');

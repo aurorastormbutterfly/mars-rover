@@ -14,7 +14,7 @@ async function checkDb() {
 }
 
 async function start() {
-  // Retry briefly on startup while Postgres container finishes initializing
+  // Retry briefly on startup while Postgres container finishes initialising
   for (let attempt = 1; attempt <= 10; attempt += 1) {
     try {
       await ensureSchema(pool);

@@ -192,7 +192,7 @@ export function generateBoard(rawLevel, rng = Math.random) {
   const { level, gridSize, obstacleCount, alienCount, hazardCount, minSteps } =
     getLevelConfig(rawLevel);
 
-  // Retry random generation until we get a solvable board with >= minSteps separation
+  // Retry random generation until a solvable board with >= minSteps separation is found
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const start = {
       x: randomInt(gridSize, rng),

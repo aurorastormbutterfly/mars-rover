@@ -7,7 +7,18 @@ const ALIGN_CLASS = {
   right: styles.alignRight,
 };
 
-export default function Tooltip({ text, align = 'center', fullWidth = false, children }) {
+const POSITION_CLASS = {
+  top: styles.posTop,
+  bottom: styles.posBottom,
+};
+
+export default function Tooltip({
+  text,
+  align = 'center',
+  position = 'top',
+  fullWidth = false,
+  children,
+}) {
   const id = useId();
 
   const trigger = isValidElement(children)
@@ -28,7 +39,10 @@ export default function Tooltip({ text, align = 'center', fullWidth = false, chi
       <span
         id={id}
         role="tooltip"
-        className={`${styles.bubble} ${ALIGN_CLASS[align] || styles.alignCenter}`}
+        data-position={position}
+        className={`${styles.bubble} ${POSITION_CLASS[position] || styles.posTop} ${
+          ALIGN_CLASS[align] || styles.alignCenter
+        }`}
       >
         {text}
       </span>
