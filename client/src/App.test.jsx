@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as boardGenerator from './game/boardGenerator.js';
 import App from './App.jsx';
@@ -7,6 +7,21 @@ import App from './App.jsx';
 describe('App', () => {
   let fetchMock;
   let storageMap;
+
+  function setupWithFakeTimers() {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    return userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+  }
+
+  async function finishRoverAnimation() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -181,7 +196,7 @@ describe('App', () => {
   });
 
   it('executes a winning route entered via CommandPanel, displays confirmed scan report, saves attempt, and resets cleanly', async () => {
-    const user = userEvent.setup();
+    const user = setupWithFakeTimers();
     vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
       level: 1,
       gridSize: 6,
@@ -204,9 +219,9 @@ describe('App', () => {
     expect(screen.getByLabelText(/route commands/i)).toHaveValue('FFRFF');
 
     await user.click(screen.getByRole('button', { name: /launch route/i }));
+    await finishRoverAnimation();
 
-    // Wait for step-by-step rover animation to finish and show confirmed telemetry report
-    expect(await screen.findByText(/target confirmed/i, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText(/target confirmed/i)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/beacon reached in 5 moves \(optimal: 5\)/i);
     expect(screen.getByText(/beacon b signal locked/i)).toBeInTheDocument();
 
@@ -231,7 +246,7 @@ describe('App', () => {
   });
 
   it('shows mismatch scan report and does not save an attempt when the rover overshoots Beacon B', async () => {
-    const user = userEvent.setup();
+    const user = setupWithFakeTimers();
     vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
       level: 1,
       gridSize: 6,
@@ -246,8 +261,9 @@ describe('App', () => {
 
     await user.type(screen.getByLabelText(/route commands/i), 'FFRFFF');
     await user.click(screen.getByRole('button', { name: /launch route/i }));
+    await finishRoverAnimation();
 
-    expect(await screen.findByText(/target mismatch/i, {}, { timeout: 3500 })).toBeInTheDocument();
+    expect(screen.getByText(/target mismatch/i)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/overshot beacon b/i);
     expect(screen.getByText(/1 tile from beacon b/i)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith('/api/attempts', expect.anything());
@@ -307,7 +323,7 @@ describe('App', () => {
   });
 
   it('shows alien interference report and does not save an attempt when the rover gets too close to an alien rock', async () => {
-    const user = userEvent.setup();
+    const user = setupWithFakeTimers();
     vi.spyOn(boardGenerator, 'generateBoard').mockImplementation((lvl) => ({
       level: lvl,
       gridSize: 7,
@@ -323,14 +339,15 @@ describe('App', () => {
     // Move to (1,4), (1,3), turn East, move to (2,3) right next to alien rock at (3,3)
     await user.type(screen.getByLabelText(/route commands/i), 'FFRF');
     await user.click(screen.getByRole('button', { name: /launch route/i }));
+    await finishRoverAnimation();
 
-    expect(await screen.findByText(/alien interference/i, {}, { timeout: 3500 })).toBeInTheDocument();
+    expect(screen.getByText(/alien interference/i)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/alien/i);
     expect(fetchMock).not.toHaveBeenCalledWith('/api/attempts', expect.anything());
   });
 
   it('shows obstacle collision report and highlights the struck rock square when crashing into a rock', async () => {
-    const user = userEvent.setup();
+    const user = setupWithFakeTimers();
     vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
       level: 1,
       gridSize: 6,
@@ -346,8 +363,9 @@ describe('App', () => {
     // F->(2,3), F->(2,2), F hits rock at (2,1)
     await user.type(screen.getByLabelText(/route commands/i), 'FFF');
     await user.click(screen.getByRole('button', { name: /launch route/i }));
+    await finishRoverAnimation();
 
-    const report = await screen.findByLabelText(/rover telemetry scan report/i, {}, { timeout: 3500 });
+    const report = screen.getByLabelText(/rover telemetry scan report/i);
     expect(within(report).getByText(/obstacle collision/i)).toBeInTheDocument();
     expect(within(report).getByText(/rock at \(2, 1\)/i)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/obstacle collision near \(2, 1\)/i);
@@ -356,7 +374,7 @@ describe('App', () => {
   });
 
   it('counts loose stones as 3 moves when completing a route and reports terrain slowdown', async () => {
-    const user = userEvent.setup();
+    const user = setupWithFakeTimers();
     vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
       level: 5,
       gridSize: 8,
@@ -373,8 +391,9 @@ describe('App', () => {
 
     await user.type(screen.getByLabelText(/route commands/i), 'FF');
     await user.click(screen.getByRole('button', { name: /launch route/i }));
+    await finishRoverAnimation();
 
-    const report = await screen.findByLabelText(/rover telemetry scan report/i, {}, { timeout: 3500 });
+    const report = screen.getByLabelText(/rover telemetry scan report/i);
     expect(within(report).getByText(/target confirmed/i)).toBeInTheDocument();
     expect(within(report).getByText(/1 loose-stone patch/i)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/beacon reached in 4 moves/i);
@@ -394,7 +413,7 @@ describe('App', () => {
   });
 
   it('teleports through a wormhole pair to reach Beacon B and logs the shortcut', async () => {
-    const user = userEvent.setup();
+    const user = setupWithFakeTimers();
     vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
       level: 7,
       gridSize: 9,
@@ -412,8 +431,9 @@ describe('App', () => {
 
     await user.type(screen.getByLabelText(/route commands/i), 'FF');
     await user.click(screen.getByRole('button', { name: /launch route/i }));
+    await finishRoverAnimation();
 
-    const report = await screen.findByLabelText(/rover telemetry scan report/i, {}, { timeout: 3500 });
+    const report = screen.getByLabelText(/rover telemetry scan report/i);
     expect(within(report).getByText(/target confirmed/i)).toBeInTheDocument();
     expect(within(report).getByText(/wormhole/i)).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/beacon reached in 2 moves/i);
