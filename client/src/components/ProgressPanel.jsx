@@ -3,7 +3,8 @@ import styles from './ProgressPanel.module.scss';
 
 export default function ProgressPanel({
   playerName,
-  onPlayerNameChange,
+  isPinLocked,
+  onSwitchPilot,
   currentLevel,
   onSelectLevel,
   progress,
@@ -13,21 +14,30 @@ export default function ProgressPanel({
   const bestByLevel = new Map(
     (progress?.levels ?? []).map((entry) => [entry.level, entry])
   );
+  const isGuest = playerName.trim().toLowerCase() === 'explorer';
 
   return (
     <aside className={styles.panel}>
       <div>
         <h2 className={styles.sectionTitle}>Pilot Callsign</h2>
         <div className={styles.callsignRow}>
-          <input
-            type="text"
-            aria-label="Pilot Callsign"
-            className={styles.callsignInput}
-            value={playerName}
-            maxLength={32}
-            onChange={(e) => onPlayerNameChange(e.target.value)}
-            placeholder="Explorer"
-          />
+          <div className={styles.pilotInfo}>
+            <span className={styles.pilotName}>{playerName}</span>
+            <span
+              className={`${styles.pilotBadge} ${
+                isGuest || !isPinLocked ? styles.guestBadge : ''
+              }`}
+            >
+              {isGuest ? 'Guest' : isPinLocked ? 'PIN locked' : 'Local'}
+            </span>
+          </div>
+          <button
+            type="button"
+            className={styles.switchButton}
+            onClick={onSwitchPilot}
+          >
+            Switch Pilot
+          </button>
         </div>
       </div>
 

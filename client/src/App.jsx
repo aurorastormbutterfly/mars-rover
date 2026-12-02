@@ -9,6 +9,7 @@ import {
 } from './game/boardCache.js';
 import { parseCommands, simulateRoute } from './game/rover.js';
 import {
+  claimCallsign,
   deleteAllProgress,
   deleteLevelProgress,
   fetchLeaderboard,
@@ -20,28 +21,47 @@ import CommandPanel from './components/CommandPanel.jsx';
 import ProgressPanel from './components/ProgressPanel.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
 import ScanReport from './components/ScanReport.jsx';
+import CallsignDialog from './components/CallsignDialog.jsx';
 import styles from './App.module.scss';
 
 const PLAYER_STORAGE_KEY = 'mars_rover_player';
+const TOKEN_STORAGE_KEY = 'mars_rover_token';
 
-function readStoredPlayer() {
+function readInitialPlayerState() {
   try {
-    return window.localStorage?.getItem?.(PLAYER_STORAGE_KEY) || 'Explorer';
+    if (typeof window.localStorage?.getItem !== 'function') {
+      return { name: 'Explorer', token: null, isFirstVisit: false };
+    }
+    const saved = window.localStorage.getItem(PLAYER_STORAGE_KEY);
+    const token = window.localStorage.getItem(TOKEN_STORAGE_KEY) || null;
+    if (saved && saved.trim()) {
+      return { name: saved.trim(), token, isFirstVisit: false };
+    }
+    return { name: 'Explorer', token: null, isFirstVisit: true };
   } catch {
-    return 'Explorer';
+    return { name: 'Explorer', token: null, isFirstVisit: true };
   }
 }
 
-function writeStoredPlayer(name) {
+function writeStoredSession(name, token) {
   try {
     window.localStorage?.setItem?.(PLAYER_STORAGE_KEY, name);
+    if (token) {
+      window.localStorage?.setItem?.(TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage?.removeItem?.(TOKEN_STORAGE_KEY);
+    }
   } catch {
     // Ignore storage errors in restricted/private browser contexts
   }
 }
 
 export default function App() {
-  const [playerName, setPlayerName] = useState(readStoredPlayer);
+  const [initialPlayer] = useState(readInitialPlayerState);
+  const [playerName, setPlayerName] = useState(initialPlayer.name);
+  const [authToken, setAuthToken] = useState(initialPlayer.token);
+  const [showCallsignPrompt, setShowCallsignPrompt] = useState(initialPlayer.isFirstVisit);
+  const [canCancelPrompt, setCanCancelPrompt] = useState(false);
   const [level, setLevel] = useState(1);
   const [boardsByLevel, setBoardsByLevel] = useState(() => {
     const stored = loadBoardCache(window.localStorage);
@@ -81,13 +101,51 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    writeStoredPlayer(playerName);
+    if (showCallsignPrompt) {
+      return undefined;
+    }
     const trimmed = playerName.trim() || 'Explorer';
     const timer = setTimeout(() => {
       loadBackendData(trimmed);
-    }, 250);
+    }, 150);
     return () => clearTimeout(timer);
-  }, [playerName, loadBackendData]);
+  }, [playerName, showCallsignPrompt, loadBackendData]);
+
+  async function handleClaimCallsign({ playerName: desiredName, pin }) {
+    try {
+      const result = await claimCallsign({ playerName: desiredName, pin });
+      setPlayerName(result.playerName);
+      setAuthToken(result.token);
+      writeStoredSession(result.playerName, result.token);
+      setShowCallsignPrompt(false);
+      setCanCancelPrompt(false);
+      setApiOffline(false);
+    } catch (err) {
+      // Surface validation/PIN errors (400/401) in the modal; fall back gracefully only if API is unreachable
+      if (err.status === 400 || err.status === 401) {
+        throw err;
+      }
+      setPlayerName(desiredName);
+      setAuthToken(null);
+      writeStoredSession(desiredName, null);
+      setShowCallsignPrompt(false);
+      setCanCancelPrompt(false);
+      setApiOffline(true);
+    }
+  }
+
+  function handleContinueAsGuest() {
+    setPlayerName('Explorer');
+    setAuthToken(null);
+    writeStoredSession('Explorer', null);
+    setShowCallsignPrompt(false);
+    setCanCancelPrompt(false);
+  }
+
+  function openSwitchPilot() {
+    setCanCancelPrompt(true);
+    setShowCallsignPrompt(true);
+  }
 
   function applyBoard(targetLevel, nextBoard, nextCache, statusText) {
     setLevel(targetLevel);
@@ -122,9 +180,16 @@ export default function App() {
     const activePlayer = playerName.trim() || 'Explorer';
 
     try {
-      await deleteLevelProgress(activePlayer, level);
+      await deleteLevelProgress(activePlayer, level, authToken);
       await loadBackendData(activePlayer);
-    } catch {
+    } catch (err) {
+      if (err.status === 401) {
+        setStatus({
+          type: 'error',
+          text: 'Your callsign session expired or needs your PIN. Click Switch Pilot to unlock it.',
+        });
+        return;
+      }
       setApiOffline(true);
     }
 
@@ -146,9 +211,16 @@ export default function App() {
     const activePlayer = playerName.trim() || 'Explorer';
 
     try {
-      await deleteAllProgress(activePlayer);
+      await deleteAllProgress(activePlayer, authToken);
       await loadBackendData(activePlayer);
-    } catch {
+    } catch (err) {
+      if (err.status === 401) {
+        setStatus({
+          type: 'error',
+          text: 'Your callsign session expired or needs your PIN. Click Switch Pilot to unlock it.',
+        });
+        return;
+      }
       setApiOffline(true);
     }
 
@@ -208,11 +280,16 @@ export default function App() {
           moveCount: result.moveCount,
           parMoves: board.parMoves,
           commands: cleanedCommands,
+          token: authToken,
         });
         recordNote = saved.record?.isNewBest ? ' New personal best saved!' : ' Record logged.';
         await loadBackendData(activePlayer);
-      } catch {
-        setApiOffline(true);
+      } catch (err) {
+        if (err.status === 401) {
+          recordNote = ' (Unlock this callsign with your PIN via Switch Pilot to save scores.)';
+        } else {
+          setApiOffline(true);
+        }
       }
 
       setStatus({
@@ -314,7 +391,8 @@ export default function App() {
 
           <ProgressPanel
             playerName={playerName}
-            onPlayerNameChange={setPlayerName}
+            isPinLocked={Boolean(authToken)}
+            onSwitchPilot={openSwitchPilot}
             currentLevel={level}
             onSelectLevel={startLevel}
             progress={progress}
@@ -323,6 +401,15 @@ export default function App() {
           />
         </section>
       </main>
+
+      {showCallsignPrompt && (
+        <CallsignDialog
+          onClaim={handleClaimCallsign}
+          onGuest={handleContinueAsGuest}
+          onCancel={() => setShowCallsignPrompt(false)}
+          canCancel={canCancelPrompt}
+        />
+      )}
 
       {pendingAction === 'new_board' && (
         <ConfirmDialog

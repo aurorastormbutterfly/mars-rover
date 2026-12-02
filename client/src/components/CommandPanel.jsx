@@ -1,4 +1,5 @@
 import { parseCommands } from '../game/rover.js';
+import Tooltip from './Tooltip.jsx';
 import styles from './CommandPanel.module.scss';
 
 export default function CommandPanel({
@@ -56,90 +57,150 @@ export default function CommandPanel({
       )}
 
       <div className={styles.quickControls}>
-        <button
-          type="button"
-          className={styles.cmdButton}
-          onClick={() => append('L')}
-          disabled={isAnimating}
-          aria-label="Turn Left"
+        <Tooltip
+          text="Rotate the rover 90° anti-clockwise in place."
+          align="left"
+          fullWidth
         >
-          ↺ L
-        </button>
-        <button
-          type="button"
-          className={styles.cmdButton}
-          onClick={() => append('F')}
-          disabled={isAnimating}
-          aria-label="Move Forward"
+          <button
+            type="button"
+            className={styles.cmdButton}
+            onClick={() => append('L')}
+            disabled={isAnimating}
+            aria-label="Turn Left"
+          >
+            ↺ L
+          </button>
+        </Tooltip>
+
+        <Tooltip
+          text="Move forward one tile in the direction the orange nose arrow is pointing."
+          fullWidth
         >
-          ↑ F
-        </button>
-        <button
-          type="button"
-          className={styles.cmdButton}
-          onClick={() => append('R')}
-          disabled={isAnimating}
-          aria-label="Turn Right"
+          <button
+            type="button"
+            className={styles.cmdButton}
+            onClick={() => append('F')}
+            disabled={isAnimating}
+            aria-label="Move Forward"
+          >
+            ↑ F
+          </button>
+        </Tooltip>
+
+        <Tooltip text="Rotate the rover 90° clockwise in place." fullWidth>
+          <button
+            type="button"
+            className={styles.cmdButton}
+            onClick={() => append('R')}
+            disabled={isAnimating}
+            aria-label="Turn Right"
+          >
+            ↻ R
+          </button>
+        </Tooltip>
+
+        <Tooltip
+          text="Reverse one tile opposite to the direction the orange nose arrow is pointing."
+          fullWidth
         >
-          ↻ R
-        </button>
-        <button
-          type="button"
-          className={styles.cmdButton}
-          onClick={() => append('B')}
-          disabled={isAnimating}
-          aria-label="Move Backward"
-        >
-          ↓ B
-        </button>
-        <button
-          type="button"
-          className={styles.cmdButton}
-          onClick={handleUndo}
-          disabled={isAnimating || value.length === 0}
-          aria-label="Undo"
-        >
-          ⌫
-        </button>
-        <button
-          type="button"
-          className={styles.cmdButton}
-          onClick={() => onChange('')}
-          disabled={isAnimating || value.length === 0}
-          aria-label="Clear"
-        >
-          Clear
-        </button>
+          <button
+            type="button"
+            className={styles.cmdButton}
+            onClick={() => append('B')}
+            disabled={isAnimating}
+            aria-label="Move Backward"
+          >
+            ↓ B
+          </button>
+        </Tooltip>
+
+        <Tooltip text="Remove the last command from your route." fullWidth>
+          <button
+            type="button"
+            className={styles.cmdButton}
+            onClick={handleUndo}
+            disabled={isAnimating || value.length === 0}
+            aria-label="Undo"
+          >
+            ⌫
+          </button>
+        </Tooltip>
+
+        <Tooltip text="Clear all commands from the route input." align="right" fullWidth>
+          <button
+            type="button"
+            className={styles.cmdButton}
+            onClick={() => onChange('')}
+            disabled={isAnimating || value.length === 0}
+            aria-label="Clear"
+          >
+            Clear
+          </button>
+        </Tooltip>
       </div>
 
       <div className={styles.actions}>
-        <button type="submit" className={styles.primaryButton} disabled={!canLaunch}>
-          {isAnimating ? 'Transmitting…' : 'Launch Route'}
-        </button>
-        <button
-          type="button"
-          className={styles.secondaryButton}
-          onClick={onReset}
-          disabled={isAnimating}
-        >
-          Reset Rover
-        </button>
-        <button
-          type="button"
-          className={styles.secondaryButton}
-          onClick={onNewBoard}
-          disabled={isAnimating}
-        >
-          New Board
-        </button>
-        <button
-          type="button"
-          className={styles.dangerButton}
-          onClick={onResetAll}
-          disabled={isAnimating}
-        >
-          Reset All Levels
-        </button>
+        <div className={styles.primaryActions}>
+          <button type="submit" className={styles.primaryButton} disabled={!canLaunch}>
+            {isAnimating ? 'Transmitting…' : 'Launch Route'}
+          </button>
+
+          <Tooltip
+            text="Return the rover to Pad A so you can tweak and rerun your route."
+            align="right"
+          >
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={onReset}
+              disabled={isAnimating}
+            >
+              Reset Rover
+              <span className={styles.infoIcon} aria-hidden="true">
+                i
+              </span>
+            </button>
+          </Tooltip>
+        </div>
+
+        <div className={styles.boardActions}>
+          <Tooltip
+            text="Generate a fresh layout for this level. Your saved best score for this level will be wiped."
+            align="left"
+            fullWidth
+          >
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={onNewBoard}
+              disabled={isAnimating}
+            >
+              New Board
+              <span className={styles.infoIcon} aria-hidden="true">
+                i
+              </span>
+            </button>
+          </Tooltip>
+
+          <Tooltip
+            text="Wipe all saved scores and generate fresh boards for every level."
+            align="right"
+            fullWidth
+          >
+            <button
+              type="button"
+              className={styles.dangerButton}
+              onClick={onResetAll}
+              disabled={isAnimating}
+            >
+              Reset All Levels
+              <span className={styles.infoIcon} aria-hidden="true">
+                i
+              </span>
+            </button>
+          </Tooltip>
+        </div>
       </div>
     </form>
   );

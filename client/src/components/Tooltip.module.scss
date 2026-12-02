@@ -1,0 +1,79 @@
+@use '../styles/variables' as *;
+
+.wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+
+  &:hover .bubble,
+  &:focus-within .bubble {
+    opacity: 1;
+    transform: translateY(0);
+    transition-delay: 120ms;
+  }
+}
+
+.fullWidth {
+  width: 100%;
+
+  > button {
+    width: 100%;
+  }
+}
+
+.bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 50;
+  width: max-content;
+  max-width: 230px;
+  padding: 0.48rem 0.68rem;
+  border-radius: $radius-sm;
+  border: 1px solid $border-subtle;
+  background: #0d0b10;
+  color: $text-primary;
+  font-family: $font-sans;
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.38;
+  text-align: left;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 140ms ease, transform 140ms ease;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    border: 5px solid transparent;
+    border-top-color: $border-subtle;
+  }
+}
+
+.alignCenter {
+  left: 50%;
+  translate: -50% 0;
+
+  &::after {
+    left: 50%;
+    translate: -50% 0;
+  }
+}
+
+.alignLeft {
+  left: 0;
+
+  &::after {
+    left: 16px;
+  }
+}
+
+.alignRight {
+  right: 0;
+
+  &::after {
+    right: 16px;
+  }
+}

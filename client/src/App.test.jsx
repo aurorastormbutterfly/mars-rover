@@ -120,4 +120,55 @@ describe('App', () => {
     expect(spy).toHaveBeenCalledTimes(4);
     expect(spy).toHaveBeenLastCalledWith(2);
   });
+
+  it('prompts first-time visitors to claim a callsign with a PIN and remembers it on return visits', async () => {
+    const user = userEvent.setup();
+    const store = new Map();
+    vi.stubGlobal('localStorage', {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, val) => store.set(key, String(val)),
+      removeItem: (key) => store.delete(key),
+    });
+
+    fetchMock.mockImplementation((url) => {
+      if (url === '/api/auth/claim') {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ playerName: 'Fern', token: 'tok-fern', created: true }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            playerName: 'Fern',
+            highestLevel: 0,
+            completedCount: 0,
+            maxLevel: 10,
+            levels: [],
+            leaderboard: [],
+          }),
+      });
+    });
+
+    const { unmount } = render(<App />);
+
+    // First visit: welcome callsign dialog appears
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/pilot callsign/i), 'Fern');
+    await user.type(within(dialog).getByLabelText(/pin/i), '4321');
+    await user.click(within(dialog).getByRole('button', { name: /start mission/i }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(store.get('mars_rover_player')).toBe('Fern');
+    expect(store.get('mars_rover_token')).toBe('tok-fern');
+    expect(screen.getByText('Fern')).toBeInTheDocument();
+
+    // Return visit: dialog does NOT appear again and Switch Pilot button is available
+    unmount();
+    render(<App />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Fern')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /switch pilot/i })).toBeInTheDocument();
+  });
 });

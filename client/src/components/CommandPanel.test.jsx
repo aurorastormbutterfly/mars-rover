@@ -65,4 +65,37 @@ describe('CommandPanel', () => {
     await user.click(screen.getByRole('button', { name: /reset all levels/i }));
     expect(onResetAll).toHaveBeenCalledTimes(1);
   });
+
+  it('provides helpful hover tooltips for movement and action buttons', () => {
+    render(
+      <CommandPanel
+        value="F"
+        onChange={() => {}}
+        onRun={() => {}}
+        onReset={() => {}}
+        onNewBoard={() => {}}
+        onResetAll={() => {}}
+        isAnimating={false}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /turn left/i })).toHaveAccessibleDescription(
+      /90° anti-clockwise/i
+    );
+    expect(screen.getByRole('button', { name: /move forward/i })).toHaveAccessibleDescription(
+      /orange nose arrow/i
+    );
+    expect(screen.getByRole('button', { name: /turn right/i })).toHaveAccessibleDescription(
+      /90° clockwise/i
+    );
+    expect(screen.getByRole('button', { name: /move backward/i })).toHaveAccessibleDescription(
+      /reverse one tile/i
+    );
+    expect(screen.getByRole('button', { name: /new board/i })).toHaveAccessibleDescription(
+      /score.*wiped/i
+    );
+    expect(screen.getByRole('button', { name: /reset all levels/i })).toHaveAccessibleDescription(
+      /wipe all saved scores/i
+    );
+  });
 });

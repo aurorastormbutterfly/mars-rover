@@ -21,21 +21,57 @@
 
 .callsignRow {
   display: flex;
-  gap: 0.5rem;
+  justify-content: space-between;
   align-items: center;
-}
-
-.callsignInput {
-  flex: 1;
-  padding: 0.45rem 0.7rem;
+  gap: 0.6rem;
+  padding: 0.55rem 0.75rem;
   border-radius: $radius-sm;
   border: 1px solid $border-subtle;
   background: $bg-deep;
-  color: $text-primary;
-  font-size: 0.92rem;
+}
 
-  &:focus {
-    outline: none;
+.pilotInfo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.pilotName {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: $text-primary;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pilotBadge {
+  font-family: $font-mono;
+  font-size: 0.68rem;
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(56, 178, 123, 0.16);
+  color: $mars-success;
+  white-space: nowrap;
+}
+
+.guestBadge {
+  background: rgba(244, 185, 66, 0.14);
+  color: $mars-amber;
+}
+
+.switchButton {
+  padding: 0.35rem 0.65rem;
+  border-radius: $radius-sm;
+  border: 1px solid $border-subtle;
+  background: $bg-elevated;
+  color: $text-primary;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
     border-color: $mars-orange;
   }
 }
