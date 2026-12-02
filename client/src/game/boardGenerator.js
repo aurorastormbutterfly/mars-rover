@@ -1,4 +1,10 @@
-import { DIRECTIONS, isInsideGrid, turnLeft, turnRight } from './rover.js';
+import {
+  DIRECTIONS,
+  ROUGH_TERRAIN_COST,
+  isInsideGrid,
+  turnLeft,
+  turnRight,
+} from './rover.js';
 
 export const MAX_LEVEL = 10;
 
@@ -34,8 +40,17 @@ export function getLevelConfig(rawLevel) {
   } else if (level >= 3) {
     alienCount = 1;
   }
+  // Loose-stone patches appear from level 5 onwards (3 to 5 patches)
+  let hazardCount = 0;
+  if (level >= 9) {
+    hazardCount = 5;
+  } else if (level >= 7) {
+    hazardCount = 4;
+  } else if (level >= 5) {
+    hazardCount = 3;
+  }
 
-  return { level, gridSize, obstacleCount, alienCount, minSteps };
+  return { level, gridSize, obstacleCount, alienCount, hazardCount, minSteps };
 }
 
 function buildBlockedCellSet(obstacles) {
@@ -83,40 +98,57 @@ export function findShortestGridSteps({ gridSize, start, goal, obstacles = [] })
   return null;
 }
 
-export function findOptimalCommands({ gridSize, start, goal, obstacles = [] }) {
+export function findOptimalCommands({ gridSize, start, goal, obstacles = [], hazards = [] }) {
   const blockedSet = buildBlockedCellSet(obstacles);
   if (blockedSet.has(`${start.x},${start.y}`) || blockedSet.has(`${goal.x},${goal.y}`)) {
     return null;
   }
 
+  const hazardSet = new Set(hazards.map((h) => `${h.x},${h.y}`));
   const startKey = `${start.x},${start.y},${start.dir}`;
-  const visited = new Set([startKey]);
-  const queue = [{ x: start.x, y: start.y, dir: start.dir, dist: 0 }];
+  const bestDist = new Map([[startKey, 0]]);
+  // Weighted shortest path (Dijkstra) so loose-stone move penalties are factored into Optimal
+  const frontier = [{ x: start.x, y: start.y, dir: start.dir, dist: 0 }];
 
-  while (queue.length > 0) {
-    const { x, y, dir, dist } = queue.shift();
-    if (x === goal.x && y === goal.y) {
-      return dist;
+  while (frontier.length > 0) {
+    let minIdx = 0;
+    for (let i = 1; i < frontier.length; i += 1) {
+      if (frontier[i].dist < frontier[minIdx].dist) {
+        minIdx = i;
+      }
+    }
+    const [current] = frontier.splice(minIdx, 1);
+    const currentKey = `${current.x},${current.y},${current.dir}`;
+
+    if (current.dist > (bestDist.get(currentKey) ?? Infinity)) {
+      continue;
     }
 
-    const delta = DELTAS[dir];
+    if (current.x === goal.x && current.y === goal.y) {
+      return current.dist;
+    }
+
+    const delta = DELTAS[current.dir];
     const candidates = [
-      { x, y, dir: turnLeft(dir) },
-      { x, y, dir: turnRight(dir) },
-      { x: x + delta.dx, y: y + delta.dy, dir },
-      { x: x - delta.dx, y: y - delta.dy, dir },
+      { x: current.x, y: current.y, dir: turnLeft(current.dir), isTurn: true },
+      { x: current.x, y: current.y, dir: turnRight(current.dir), isTurn: true },
+      { x: current.x + delta.dx, y: current.y + delta.dy, dir: current.dir, isTurn: false },
+      { x: current.x - delta.dx, y: current.y - delta.dy, dir: current.dir, isTurn: false },
     ];
 
     for (const next of candidates) {
       const cellKey = `${next.x},${next.y}`;
+      if (!isInsideGrid(next.x, next.y, gridSize) || blockedSet.has(cellKey)) {
+        continue;
+      }
+
+      const moveCost = !next.isTurn && hazardSet.has(cellKey) ? ROUGH_TERRAIN_COST : 1;
+      const nextDist = current.dist + moveCost;
       const stateKey = `${next.x},${next.y},${next.dir}`;
-      if (
-        isInsideGrid(next.x, next.y, gridSize) &&
-        !blockedSet.has(cellKey) &&
-        !visited.has(stateKey)
-      ) {
-        visited.add(stateKey);
-        queue.push({ ...next, dist: dist + 1 });
+
+      if (nextDist < (bestDist.get(stateKey) ?? Infinity)) {
+        bestDist.set(stateKey, nextDist);
+        frontier.push({ x: next.x, y: next.y, dir: next.dir, dist: nextDist });
       }
     }
   }
@@ -132,8 +164,33 @@ function isSafeDistanceFrom(a, b, minChebyshev) {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) >= minChebyshev;
 }
 
+function pickHazards({ gridSize, start, goal, obstacles, hazardCount, rng }) {
+  if (hazardCount <= 0) return [];
+
+  const blocked = buildBlockedCellSet(obstacles);
+  blocked.add(`${start.x},${start.y}`);
+  blocked.add(`${goal.x},${goal.y}`);
+
+  const openCells = [];
+  for (let y = 0; y < gridSize; y += 1) {
+    for (let x = 0; x < gridSize; x += 1) {
+      if (!blocked.has(`${x},${y}`)) {
+        openCells.push({ x, y });
+      }
+    }
+  }
+
+  for (let i = openCells.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1, rng);
+    [openCells[i], openCells[j]] = [openCells[j], openCells[i]];
+  }
+
+  return openCells.slice(0, hazardCount);
+}
+
 export function generateBoard(rawLevel, rng = Math.random) {
-  const { level, gridSize, obstacleCount, alienCount, minSteps } = getLevelConfig(rawLevel);
+  const { level, gridSize, obstacleCount, alienCount, hazardCount, minSteps } =
+    getLevelConfig(rawLevel);
 
   // Retry random generation until we get a solvable board with >= minSteps separation
   for (let attempt = 0; attempt < 400; attempt += 1) {
@@ -196,13 +253,18 @@ export function generateBoard(rawLevel, rng = Math.random) {
 
     const shortestSteps = findShortestGridSteps({ gridSize, start, goal, obstacles });
     if (shortestSteps !== null && shortestSteps >= minSteps) {
-      const parMoves = findOptimalCommands({ gridSize, start, goal, obstacles });
+      const hazards = pickHazards({ gridSize, start, goal, obstacles, hazardCount, rng });
+      if (hazards.length < hazardCount) {
+        continue;
+      }
+      const parMoves = findOptimalCommands({ gridSize, start, goal, obstacles, hazards });
       return {
         level,
         gridSize,
         start,
         goal,
         obstacles,
+        hazards,
         minSteps: shortestSteps,
         parMoves,
       };
@@ -221,6 +283,7 @@ export function generateBoard(rawLevel, rng = Math.random) {
     alienCount > 0
       ? fallbackCandidates.slice(0, alienCount).map((pos) => ({ ...pos, hasAlien: true }))
       : [{ x: Math.floor(gridSize / 2), y: Math.floor(gridSize / 2) }];
+  const hazards = pickHazards({ gridSize, start, goal, obstacles, hazardCount, rng: () => 0.5 });
 
   return {
     level,
@@ -228,7 +291,8 @@ export function generateBoard(rawLevel, rng = Math.random) {
     start,
     goal,
     obstacles,
+    hazards,
     minSteps: findShortestGridSteps({ gridSize, start, goal, obstacles }),
-    parMoves: findOptimalCommands({ gridSize, start, goal, obstacles }),
+    parMoves: findOptimalCommands({ gridSize, start, goal, obstacles, hazards }),
   };
 }

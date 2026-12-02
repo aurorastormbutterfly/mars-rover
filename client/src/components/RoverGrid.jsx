@@ -165,6 +165,51 @@ export default function RoverGrid({
       .attr('stroke', '#362c34')
       .attr('stroke-width', 1);
 
+    // Loose-stone terrain patches (passable, but slow the rover down to 3 moves)
+    const hazardGroups = root
+      .selectAll('g.hazard-stones')
+      .data(board.hazards || [])
+      .join('g')
+      .attr('class', 'hazard-stones')
+      .attr(
+        'transform',
+        (d) => `translate(${d.x * cellSize + cellSize / 2}, ${d.y * cellSize + cellSize / 2})`
+      );
+
+    hazardGroups
+      .append('rect')
+      .attr('x', -cellSize / 2 + 3.5)
+      .attr('y', -cellSize / 2 + 3.5)
+      .attr('width', cellSize - 7)
+      .attr('height', cellSize - 7)
+      .attr('rx', 5)
+      .attr('fill', 'rgba(244, 185, 66, 0.08)')
+      .attr('stroke', 'rgba(244, 185, 66, 0.28)')
+      .attr('stroke-width', 1)
+      .attr('stroke-dasharray', '3 3');
+
+    const p = cellSize * 0.12;
+    const pebbles = [
+      { cx: -p * 1.5, cy: -p * 1.1, rx: p * 0.95, ry: p * 0.68, rot: -18, fill: '#a68a73' },
+      { cx: p * 1.3, cy: -p * 1.2, rx: p * 0.78, ry: p * 0.58, rot: 22, fill: '#876f5e' },
+      { cx: -p * 0.1, cy: p * 0.1, rx: p * 1.05, ry: p * 0.72, rot: 8, fill: '#bfa084' },
+      { cx: -p * 1.4, cy: p * 1.35, rx: p * 0.82, ry: p * 0.55, rot: 14, fill: '#755f51' },
+      { cx: p * 1.45, cy: p * 1.15, rx: p * 0.92, ry: p * 0.62, rot: -12, fill: '#9c806a' },
+    ];
+
+    pebbles.forEach((stone) => {
+      hazardGroups
+        .append('ellipse')
+        .attr('cx', stone.cx)
+        .attr('cy', stone.cy)
+        .attr('rx', stone.rx)
+        .attr('ry', stone.ry)
+        .attr('transform', `rotate(${stone.rot} ${stone.cx} ${stone.cy})`)
+        .attr('fill', stone.fill)
+        .attr('stroke', '#3d302a')
+        .attr('stroke-width', 0.9);
+    });
+
     // Start pad (A)
     const startCx = board.start.x * cellSize + cellSize / 2;
     const startCy = board.start.y * cellSize + cellSize / 2;
@@ -369,7 +414,13 @@ export default function RoverGrid({
 
     trail.attr('d', lineGen(visitedPoints));
 
+    let elapsedMs = 0;
+
     simulation.steps.slice(1).forEach((step, idx) => {
+      const stepDuration = step.onHazard ? Math.round(STEP_MS * 1.9) : STEP_MS;
+      const startDelay = elapsedMs;
+      elapsedMs += stepDuration;
+
       const timer = setTimeout(() => {
         if (cancelled) return;
 
@@ -395,12 +446,35 @@ export default function RoverGrid({
 
         rover
           .transition(
-            d3.transition().duration(STEP_MS - 30).ease(d3.easeCubicInOut)
+            d3.transition().duration(stepDuration - 30).ease(d3.easeCubicInOut)
           )
           .attrTween('transform', () => (t) => {
             trail.attr('d', lineGen([...basePoints, [interpX(t), interpY(t)]]));
             return interpTransform(t);
           });
+
+        if (step.onHazard) {
+          crashLayer
+            .append('circle')
+            .attr('cx', tx)
+            .attr('cy', ty)
+            .attr('r', cellSize * 0.36)
+            .attr('fill', 'rgba(244, 185, 66, 0.1)')
+            .attr('stroke', '#f4b942')
+            .attr('stroke-width', 1.8)
+            .attr('stroke-dasharray', '3 3');
+
+          crashLayer
+            .append('text')
+            .attr('x', step.x * cellSize + cellSize - 6)
+            .attr('y', step.y * cellSize + 13)
+            .attr('text-anchor', 'end')
+            .attr('fill', '#f4b942')
+            .attr('font-size', 10)
+            .attr('font-weight', 700)
+            .attr('font-family', 'monospace')
+            .text('+3');
+        }
 
         if (step.status === 'hit_obstacle' && step.obstacleAt) {
           crashLayer
@@ -482,7 +556,7 @@ export default function RoverGrid({
         onStepRef.current?.(step);
 
         if (idx === simulation.steps.length - 2) {
-          const endDelay = step.status === 'alien_encounter' ? STEP_MS + 240 : STEP_MS;
+          const endDelay = step.status === 'alien_encounter' ? stepDuration + 240 : stepDuration;
           const endTimer = setTimeout(() => {
             if (!cancelled) {
               onAnimationEndRef.current?.(simulation);
@@ -490,7 +564,7 @@ export default function RoverGrid({
           }, endDelay);
           timeouts.push(endTimer);
         }
-      }, idx * STEP_MS);
+      }, startDelay);
 
       timeouts.push(timer);
     });
@@ -523,7 +597,7 @@ export default function RoverGrid({
           Target B: <strong className={styles.metaHighlight}>({board.goal.x}, {board.goal.y})</strong>
         </span>
         <span>
-          Optimal: <strong className={styles.metaHighlight}>{board.parMoves} cmds</strong>
+          Optimal: <strong className={styles.metaHighlight}>{board.parMoves} moves</strong>
         </span>
       </div>
     </div>

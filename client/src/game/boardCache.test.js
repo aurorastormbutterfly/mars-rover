@@ -89,6 +89,27 @@ describe('boardCache', () => {
     expect(cache[3]).toBe(freshLevel3);
   });
 
+  it('regenerates stale cached boards on level 5+ that predate loose-stone hazards', () => {
+    const staleLevel5 = {
+      ...makeFakeBoard(5, 0),
+      obstacles: [
+        { x: 1, y: 1, hasAlien: true },
+        { x: 4, y: 4, hasAlien: true },
+      ],
+    };
+    const freshLevel5 = {
+      ...staleLevel5,
+      hazards: [{ x: 0, y: 3 }, { x: 2, y: 4 }, { x: 5, y: 2 }],
+    };
+    const generator = vi.fn(() => freshLevel5);
+
+    const { board, cache } = getBoardForLevel({ 5: staleLevel5 }, 5, generator);
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(generator).toHaveBeenCalledWith(5);
+    expect(board).toBe(freshLevel5);
+    expect(cache[5]).toBe(freshLevel5);
+  });
+
   it('clears all cached levels and generates a fresh level 1 board on resetAllBoards', () => {
     let seq = 1;
     const generator = vi.fn((level) => makeFakeBoard(level, seq++));

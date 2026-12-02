@@ -67,6 +67,39 @@ describe('Board Generator', () => {
     expect(getLevelConfig(10).alienCount).toBe(3);
   });
 
+  it('introduces loose-stone hazards from level 5 onwards', () => {
+    expect(getLevelConfig(1).hazardCount).toBe(0);
+    expect(getLevelConfig(4).hazardCount).toBe(0);
+    expect(getLevelConfig(5).hazardCount).toBeGreaterThanOrEqual(3);
+    expect(getLevelConfig(10).hazardCount).toBeGreaterThanOrEqual(getLevelConfig(5).hazardCount);
+  });
+
+  it('uses weighted shortest path (Dijkstra) so Optimal chooses whether to cross or detour around loose stones', () => {
+    // Corner scenario: start (0,0,E), goal (2,1), loose stones at (1,0)
+    // Through stones: F(3), F(1), R(1), F(1) = 6 moves
+    // Around via (0,1): R(1), F(1), L(1), F(1), F(1) = 5 moves -> detour wins!
+    const detourOptimal = findOptimalCommands({
+      gridSize: 5,
+      start: { x: 0, y: 0, dir: 'E' },
+      goal: { x: 2, y: 1 },
+      obstacles: [],
+      hazards: [{ x: 1, y: 0 }],
+    });
+    expect(detourOptimal).toBe(5);
+
+    // Straight-line scenario: start (0,0,E), goal (2,0), loose stones at (1,0)
+    // Straight over stones: F(3), F(1) = 4 moves
+    // Sidestepping around: R, F, L, F, F, L, F = 7 moves -> powering through wins!
+    const throughOptimal = findOptimalCommands({
+      gridSize: 5,
+      start: { x: 0, y: 0, dir: 'E' },
+      goal: { x: 2, y: 0 },
+      obstacles: [],
+      hazards: [{ x: 1, y: 0 }],
+    });
+    expect(throughOptimal).toBe(4);
+  });
+
   it('routes shortest steps and optimal commands at least 2 squares away from alien rocks', () => {
     // Alien rock at (2, 1) blocks its 3x3 zone: x in [1..3], y in [0..2]
     // From (0, 0) to (4, 0), rover must detour down to y=3:
@@ -88,20 +121,29 @@ describe('Board Generator', () => {
     expect(optimal).toBeGreaterThanOrEqual(10);
   });
 
-  it('generates solvable boards for all 10 levels with start and goal safely away from alien rocks', () => {
+  it('generates solvable boards for all 10 levels with start and goal safely away from alien rocks and valid loose stones', () => {
     for (let level = 1; level <= MAX_LEVEL; level += 1) {
       const board = generateBoard(level);
-      const { alienCount } = getLevelConfig(level);
+      const { alienCount, hazardCount } = getLevelConfig(level);
       const obstacleSet = new Set(board.obstacles.map((o) => `${o.x},${o.y}`));
       const alienRocks = board.obstacles.filter((o) => o.hasAlien);
 
       expect(board.level).toBe(level);
       expect(alienRocks).toHaveLength(alienCount);
+      expect(board.hazards).toHaveLength(hazardCount);
       expect(obstacleSet.has(`${board.start.x},${board.start.y}`)).toBe(false);
       expect(obstacleSet.has(`${board.goal.x},${board.goal.y}`)).toBe(false);
       for (const alien of alienRocks) {
         expect(Math.max(Math.abs(board.start.x - alien.x), Math.abs(board.start.y - alien.y))).toBeGreaterThanOrEqual(2);
         expect(Math.max(Math.abs(board.goal.x - alien.x), Math.abs(board.goal.y - alien.y))).toBeGreaterThanOrEqual(2);
+      }
+      for (const hazard of board.hazards) {
+        expect(obstacleSet.has(`${hazard.x},${hazard.y}`)).toBe(false);
+        expect(`${hazard.x},${hazard.y}`).not.toBe(`${board.start.x},${board.start.y}`);
+        expect(`${hazard.x},${hazard.y}`).not.toBe(`${board.goal.x},${board.goal.y}`);
+        for (const alien of alienRocks) {
+          expect(Math.max(Math.abs(hazard.x - alien.x), Math.abs(hazard.y - alien.y))).toBeGreaterThanOrEqual(2);
+        }
       }
       expect(board.minSteps).toBeGreaterThanOrEqual(4);
       expect(board.parMoves).toBeGreaterThanOrEqual(board.minSteps);

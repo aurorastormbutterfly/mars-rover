@@ -15,10 +15,13 @@ export default function ScanReport({ report }) {
     terrain,
     alienEncounter,
     obstacleCollision,
+    hazardsCrossed = 0,
+    hazardPenalty = 0,
   } = report;
 
   const tileLabel = distanceToTarget === 1 ? 'tile' : 'tiles';
   const rockLabel = nearbyObstacles === 1 ? 'rock' : 'rocks';
+  const patchLabel = hazardsCrossed === 1 ? 'patch' : 'patches';
 
   const cardVariant = alienEncounter
     ? styles.cardAlien
@@ -103,6 +106,13 @@ export default function ScanReport({ report }) {
       {overshotTarget && (
         <p className={styles.overshootNote}>
           Rover overshot Beacon B and continued executing the remaining instructions.
+        </p>
+      )}
+
+      {hazardsCrossed > 0 && (
+        <p className={styles.hazardNote}>
+          Crossed {hazardsCrossed} loose-stone {patchLabel} (+{hazardPenalty} extra moves from
+          minor terrain slowdown).
         </p>
       )}
     </section>

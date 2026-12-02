@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   ALIEN_REPORTS,
   OBSTACLE_REPORTS,
+  ROUGH_TERRAIN_COST,
   parseCommands,
   turnLeft,
   turnRight,
@@ -266,6 +267,48 @@ describe('Mars Rover Engine', () => {
       expect(first.scanReport.alienEncounter.message).not.toBe(
         second.scanReport.alienEncounter.message
       );
+    });
+
+    it('lets the rover cross loose stones without crashing, counting each entry as 3 moves', () => {
+      // From (0,0,E) -> F onto stones at (1,0) [3 moves], F onto goal at (2,0) [1 move] = 4 moves total
+      const result = simulateRoute({
+        gridSize: 6,
+        start: { x: 0, y: 0, dir: 'E' },
+        goal: { x: 2, y: 0 },
+        obstacles: [],
+        hazards: [{ x: 1, y: 0 }],
+        commands: ['F', 'F'],
+      });
+
+      expect(ROUGH_TERRAIN_COST).toBe(3);
+      expect(result.outcome).toBe('reached_goal');
+      expect(result.moveCount).toBe(4);
+      expect(result.hazardsCrossed).toBe(1);
+      expect(result.hazardPenalty).toBe(2);
+      expect(result.steps[1]).toMatchObject({ x: 1, y: 0, onHazard: true, moveCost: 3 });
+      expect(result.steps[2]).toMatchObject({ x: 2, y: 0, onHazard: false, moveCost: 1 });
+      expect(result.scanReport).toMatchObject({
+        beaconDetected: true,
+        hazardsCrossed: 1,
+        hazardPenalty: 2,
+      });
+    });
+
+    it('only applies the loose-stone penalty on entry, not when turning in place on stones', () => {
+      // F onto stones at (1,0) [3 moves], R in place [1 move], F off to (1,1) [1 move] = 5 moves
+      const result = simulateRoute({
+        gridSize: 6,
+        start: { x: 0, y: 0, dir: 'E' },
+        goal: { x: 1, y: 1 },
+        obstacles: [],
+        hazards: [{ x: 1, y: 0 }],
+        commands: ['F', 'R', 'F'],
+      });
+
+      expect(result.outcome).toBe('reached_goal');
+      expect(result.moveCount).toBe(5);
+      expect(result.hazardsCrossed).toBe(1);
+      expect(result.hazardPenalty).toBe(2);
     });
   });
 });

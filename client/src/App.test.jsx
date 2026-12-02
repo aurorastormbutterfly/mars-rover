@@ -12,7 +12,7 @@ describe('App', () => {
     vi.restoreAllMocks();
     storageMap = new Map([
       ['mars_rover_player', 'Explorer'],
-      ['mars_rover_briefings', JSON.stringify(['level1', 'level3'])],
+      ['mars_rover_briefings', JSON.stringify(['level1', 'level3', 'level5'])],
     ]);
     vi.stubGlobal('localStorage', {
       getItem: (key) => (storageMap.has(key) ? storageMap.get(key) : null),
@@ -135,7 +135,7 @@ describe('App', () => {
   it('prompts first-time visitors to claim a callsign with a PIN and remembers it on return visits', async () => {
     const user = userEvent.setup();
     storageMap.clear();
-    storageMap.set('mars_rover_briefings', JSON.stringify(['level1', 'level3']));
+    storageMap.set('mars_rover_briefings', JSON.stringify(['level1', 'level3', 'level5']));
 
     fetchMock.mockImplementation((url) => {
       if (url === '/api/auth/claim') {
@@ -207,7 +207,7 @@ describe('App', () => {
 
     // Wait for step-by-step rover animation to finish and show confirmed telemetry report
     expect(await screen.findByText(/target confirmed/i, {}, { timeout: 3000 })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/beacon reached in 5 commands \(optimal: 5\)/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/beacon reached in 5 moves \(optimal: 5\)/i);
     expect(screen.getByText(/beacon b signal locked/i)).toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -278,9 +278,18 @@ describe('App', () => {
     await user.click(within(l3Dialog).getByRole('button', { name: /got it/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    // Revisiting Level 3 and remounting on Level 1 should not show either briefing again
+    // Navigating to Level 5 for the first time shows the loose-stones briefing
+    await user.click(screen.getByRole('button', { name: /^L5\b/i }));
+    const l5Dialog = screen.getByRole('dialog');
+    expect(l5Dialog).toHaveTextContent(/loose stones/i);
+    expect(l5Dialog).toHaveTextContent(/3 moves/i);
+    await user.click(within(l5Dialog).getByRole('button', { name: /got it/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Revisiting Level 3, Level 5, and remounting on Level 1 should not show briefings again
     await user.click(screen.getByRole('button', { name: /^L2\b/i }));
     await user.click(screen.getByRole('button', { name: /^L3\b/i }));
+    await user.click(screen.getByRole('button', { name: /^L5\b/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     unmount();
@@ -335,5 +344,43 @@ describe('App', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/obstacle collision near \(2, 1\)/i);
     expect(container.querySelector('rect.collision-highlight')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith('/api/attempts', expect.anything());
+  });
+
+  it('counts loose stones as 3 moves when completing a route and reports terrain slowdown', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
+      level: 5,
+      gridSize: 8,
+      start: { x: 0, y: 0, dir: 'E' },
+      goal: { x: 2, y: 0 },
+      obstacles: [],
+      hazards: [{ x: 1, y: 0 }],
+      minSteps: 2,
+      parMoves: 4,
+    });
+
+    const { container } = render(<App />);
+    expect(container.querySelectorAll('g.hazard-stones')).toHaveLength(1);
+
+    await user.type(screen.getByLabelText(/route commands/i), 'FF');
+    await user.click(screen.getByRole('button', { name: /launch route/i }));
+
+    const report = await screen.findByLabelText(/rover telemetry scan report/i, {}, { timeout: 3500 });
+    expect(within(report).getByText(/target confirmed/i)).toBeInTheDocument();
+    expect(within(report).getByText(/1 loose-stone patch/i)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/beacon reached in 4 moves/i);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/attempts',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          playerName: 'Explorer',
+          level: 5,
+          moveCount: 4,
+          parMoves: 4,
+          commands: 'FF',
+        }),
+      })
+    );
   });
 });

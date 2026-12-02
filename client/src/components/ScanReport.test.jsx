@@ -101,4 +101,25 @@ describe('ScanReport', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/\(2, 1\)/)).toBeInTheDocument();
   });
+
+  it('shows loose-stone slowdown note when the rover crossed rough terrain', () => {
+    render(
+      <ScanReport
+        report={{
+          coordinates: { x: 4, y: 2 },
+          heading: 'E',
+          beaconDetected: true,
+          overshotTarget: false,
+          distanceToTarget: 0,
+          nearbyObstacles: 0,
+          terrain: 'Beacon B landing zone',
+          hazardsCrossed: 2,
+          hazardPenalty: 4,
+        }}
+      />
+    );
+
+    expect(screen.getByText(/2 loose-stone patches/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+4 extra moves/i)).toBeInTheDocument();
+  });
 });

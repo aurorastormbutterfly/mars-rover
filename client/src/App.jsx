@@ -44,12 +44,19 @@ const LEVEL_BRIEFINGS = {
       'Some rocks now have an alien peeking out from behind them. Keep the rover at least two squares away from alien rocks in every direction, including diagonals. Normal rocks are still safe to pass right next to.',
     buttonLabel: 'Got it',
   },
+  level5: {
+    badge: 'Level 5 Briefing',
+    title: 'New Terrain: Loose Stones',
+    message:
+      'Patches of small loose stones now appear on the grid. You can drive over them without crashing, but the rough surface slows the rover down so entering a stone square counts as 3 moves instead of 1. Decide whether it is quicker to power through or detour around.',
+    buttonLabel: 'Got it',
+  },
 };
 
 function readSeenBriefings() {
   try {
     if (typeof window.localStorage?.getItem !== 'function') {
-      return new Set(['level1', 'level3']);
+      return new Set(['level1', 'level3', 'level5']);
     }
     const raw = window.localStorage.getItem(BRIEFINGS_STORAGE_KEY);
     if (!raw) {
@@ -137,7 +144,9 @@ export default function App() {
         ? 'level1'
         : level >= 3 && !seenBriefings.has('level3')
           ? 'level3'
-          : null;
+          : level >= 5 && !seenBriefings.has('level5')
+            ? 'level5'
+            : null;
 
   function handleDismissBriefing(key) {
     setSeenBriefings((prev) => {
@@ -315,6 +324,7 @@ export default function App() {
       start: board.start,
       goal: board.goal,
       obstacles: board.obstacles,
+      hazards: board.hazards || [],
       commands: parsed.commands,
     });
 
@@ -354,9 +364,11 @@ export default function App() {
         }
       }
 
+      const hazardNote =
+        result.hazardPenalty > 0 ? `, includes +${result.hazardPenalty} from loose stones` : '';
       setStatus({
         type: 'success',
-        text: `Beacon reached in ${result.moveCount} commands (Optimal: ${board.parMoves}).${recordNote}`,
+        text: `Beacon reached in ${result.moveCount} moves (Optimal: ${board.parMoves}${hazardNote}).${recordNote}`,
       });
       return;
     }

@@ -124,3 +124,14 @@
   line-height: 1.45;
   color: #f8c4c4;
 }
+
+.hazardNote {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: $radius-sm;
+  background: rgba(244, 185, 66, 0.1);
+  border: 1px solid rgba(244, 185, 66, 0.3);
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: #f7d688;
+}

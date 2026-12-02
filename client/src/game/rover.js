@@ -1,4 +1,5 @@
 export const DIRECTIONS = ['N', 'E', 'S', 'W'];
+export const ROUGH_TERRAIN_COST = 3;
 
 const DELTAS = {
   N: { dx: 0, dy: -1 },
@@ -96,6 +97,8 @@ function buildScanReport({
   passedGoal,
   alienEncounter = null,
   obstacleCollision = null,
+  hazardsCrossed = 0,
+  hazardPenalty = 0,
 }) {
   const distanceToTarget = Math.abs(position.x - goal.x) + Math.abs(position.y - goal.y);
   const terrainIndex = (position.x * 7 + position.y * 13) % TERRAIN_TYPES.length;
@@ -110,6 +113,8 @@ function buildScanReport({
     terrain: reachedGoal ? 'Beacon B landing zone' : TERRAIN_TYPES[terrainIndex],
     alienEncounter,
     obstacleCollision,
+    hazardsCrossed,
+    hazardPenalty,
   };
 }
 
@@ -118,14 +123,18 @@ export function simulateRoute({
   start,
   goal,
   obstacles = [],
+  hazards = [],
   commands = [],
   rng = Math.random,
 }) {
   const obstacleSet = new Set(obstacles.map((o) => `${o.x},${o.y}`));
+  const hazardSet = new Set(hazards.map((h) => `${h.x},${h.y}`));
   let current = { x: start.x, y: start.y, dir: start.dir };
 
-  const steps = [{ ...current, command: null, status: 'start' }];
+  const steps = [{ ...current, command: null, status: 'start', onHazard: false, moveCost: 0 }];
   let moveCount = 0;
+  let hazardsCrossed = 0;
+  let hazardPenalty = 0;
   let passedGoal = false;
 
   for (const command of commands) {
@@ -133,13 +142,13 @@ export function simulateRoute({
 
     if (command === 'L') {
       current = { ...current, dir: turnLeft(current.dir) };
-      steps.push({ ...current, command, status: 'moved' });
+      steps.push({ ...current, command, status: 'moved', onHazard: false, moveCost: 1 });
       continue;
     }
 
     if (command === 'R') {
       current = { ...current, dir: turnRight(current.dir) };
-      steps.push({ ...current, command, status: 'moved' });
+      steps.push({ ...current, command, status: 'moved', onHazard: false, moveCost: 1 });
       continue;
     }
 
@@ -149,13 +158,15 @@ export function simulateRoute({
     const nextY = current.y + delta.dy * stepSign;
 
     if (!isInsideGrid(nextX, nextY, gridSize)) {
-      steps.push({ ...current, command, status: 'out_of_bounds' });
+      steps.push({ ...current, command, status: 'out_of_bounds', onHazard: false, moveCost: 1 });
       return {
         steps,
         finalPosition: current,
         outcome: 'out_of_bounds',
         blockedAt: { x: nextX, y: nextY },
         moveCount,
+        hazardsCrossed,
+        hazardPenalty,
         scanReport: null,
       };
     }
@@ -166,19 +177,30 @@ export function simulateRoute({
         OBSTACLE_REPORTS.length - 1,
         Math.floor(rng() * OBSTACLE_REPORTS.length)
       );
-      steps.push({ ...current, command, status: 'hit_obstacle', obstacleAt });
+      steps.push({
+        ...current,
+        command,
+        status: 'hit_obstacle',
+        obstacleAt,
+        onHazard: false,
+        moveCost: 1,
+      });
       return {
         steps,
         finalPosition: current,
         outcome: 'hit_obstacle',
         blockedAt: obstacleAt,
         moveCount,
+        hazardsCrossed,
+        hazardPenalty,
         scanReport: buildScanReport({
           position: current,
           goal,
           obstacleSet,
           reachedGoal: false,
           passedGoal,
+          hazardsCrossed,
+          hazardPenalty,
           obstacleCollision: {
             obstacleAt,
             message: OBSTACLE_REPORTS[reportIndex],
@@ -201,6 +223,8 @@ export function simulateRoute({
         command,
         status: 'alien_encounter',
         alienAt,
+        onHazard: false,
+        moveCost: 1,
       });
       return {
         steps,
@@ -208,18 +232,31 @@ export function simulateRoute({
         outcome: 'alien_encounter',
         blockedAt: alienAt,
         moveCount,
+        hazardsCrossed,
+        hazardPenalty,
         scanReport: buildScanReport({
           position: current,
           goal,
           obstacleSet,
           reachedGoal: false,
           passedGoal,
+          hazardsCrossed,
+          hazardPenalty,
           alienEncounter: {
             alienAt,
             message: ALIEN_REPORTS[reportIndex],
           },
         }),
       };
+    }
+
+    const onHazard = hazardSet.has(`${current.x},${current.y}`);
+    const stepCost = onHazard ? ROUGH_TERRAIN_COST : 1;
+    if (onHazard) {
+      const extraMoves = ROUGH_TERRAIN_COST - 1;
+      moveCount += extraMoves;
+      hazardsCrossed += 1;
+      hazardPenalty += extraMoves;
     }
 
     if (current.x === goal.x && current.y === goal.y) {
@@ -230,6 +267,8 @@ export function simulateRoute({
       ...current,
       command,
       status: 'moved',
+      onHazard,
+      moveCost: stepCost,
     });
   }
 
@@ -247,12 +286,16 @@ export function simulateRoute({
     outcome: reachedGoal ? 'reached_goal' : 'incomplete',
     blockedAt: null,
     moveCount,
+    hazardsCrossed,
+    hazardPenalty,
     scanReport: buildScanReport({
       position: current,
       goal,
       obstacleSet,
       reachedGoal,
       passedGoal,
+      hazardsCrossed,
+      hazardPenalty,
     }),
   };
 }
