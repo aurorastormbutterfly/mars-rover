@@ -58,18 +58,19 @@
 
 .quickControls {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
   gap: 0.45rem;
 }
 
 .cmdButton {
-  padding: 0.5rem 0.25rem;
+  padding: 0.5rem 0.45rem;
   border-radius: $radius-sm;
   border: 1px solid $border-subtle;
   background: $bg-elevated;
   color: $text-primary;
   font-family: $font-mono;
   font-size: 0.85rem;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
 

@@ -593,7 +593,7 @@ export default function RoverGrid({
             .attr('font-size', 10)
             .attr('font-weight', 700)
             .attr('font-family', 'monospace')
-            .text('+3');
+            .text('+2');
         }
 
         if (step.status === 'hit_obstacle' && step.obstacleAt) {
