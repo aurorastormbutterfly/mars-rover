@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#1b1820" />
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="#352e3d" stroke-width="2" />
+  <!-- Solar panels / wheels -->
+  <rect x="11" y="25" width="42" height="18" rx="4" fill="#303b4d" stroke="#7090b8" stroke-width="2" />
+  <!-- Rover chassis -->
+  <rect x="20" y="21" width="24" height="27" rx="6" fill="#f4eee8" stroke="#e86f3a" stroke-width="2.5" />
+  <!-- Directional nose -->
+  <polygon points="32,10 40,25 24,25" fill="#e86f3a" />
+</svg>
