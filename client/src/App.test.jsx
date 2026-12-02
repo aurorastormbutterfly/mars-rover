@@ -6,9 +6,17 @@ import App from './App.jsx';
 
 describe('App', () => {
   let fetchMock;
+  let storageMap;
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    storageMap = new Map([['mars_rover_player', 'Explorer']]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key) => (storageMap.has(key) ? storageMap.get(key) : null),
+      setItem: (key, val) => storageMap.set(key, String(val)),
+      removeItem: (key) => storageMap.delete(key),
+      clear: () => storageMap.clear(),
+    });
     fetchMock = vi.fn(() =>
       Promise.resolve({
         ok: true,
@@ -123,12 +131,7 @@ describe('App', () => {
 
   it('prompts first-time visitors to claim a callsign with a PIN and remembers it on return visits', async () => {
     const user = userEvent.setup();
-    const store = new Map();
-    vi.stubGlobal('localStorage', {
-      getItem: (key) => (store.has(key) ? store.get(key) : null),
-      setItem: (key, val) => store.set(key, String(val)),
-      removeItem: (key) => store.delete(key),
-    });
+    storageMap.clear();
 
     fetchMock.mockImplementation((url) => {
       if (url === '/api/auth/claim') {
@@ -161,8 +164,8 @@ describe('App', () => {
     await user.click(within(dialog).getByRole('button', { name: /start mission/i }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(store.get('mars_rover_player')).toBe('Fern');
-    expect(store.get('mars_rover_token')).toBe('tok-fern');
+    expect(storageMap.get('mars_rover_player')).toBe('Fern');
+    expect(storageMap.get('mars_rover_token')).toBe('tok-fern');
     expect(screen.getByText('Fern')).toBeInTheDocument();
 
     // Return visit: dialog does NOT appear again and Switch Pilot button is available
