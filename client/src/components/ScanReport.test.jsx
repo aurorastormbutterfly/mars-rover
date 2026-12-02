@@ -122,4 +122,23 @@ describe('ScanReport', () => {
     expect(screen.getByText(/2 loose-stone patches/i)).toBeInTheDocument();
     expect(screen.getByText(/\+4 extra moves/i)).toBeInTheDocument();
   });
+
+  it('shows wormhole transit note when the rover used a wormhole shortcut', () => {
+    render(
+      <ScanReport
+        report={{
+          coordinates: { x: 5, y: 4 },
+          heading: 'E',
+          beaconDetected: true,
+          overshotTarget: false,
+          distanceToTarget: 0,
+          nearbyObstacles: 0,
+          terrain: 'Beacon B landing zone',
+          wormholesUsed: 1,
+        }}
+      />
+    );
+
+    expect(screen.getByText(/wormhole/i)).toBeInTheDocument();
+  });
 });

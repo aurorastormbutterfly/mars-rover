@@ -17,11 +17,13 @@ export default function ScanReport({ report }) {
     obstacleCollision,
     hazardsCrossed = 0,
     hazardPenalty = 0,
+    wormholesUsed = 0,
   } = report;
 
   const tileLabel = distanceToTarget === 1 ? 'tile' : 'tiles';
   const rockLabel = nearbyObstacles === 1 ? 'rock' : 'rocks';
   const patchLabel = hazardsCrossed === 1 ? 'patch' : 'patches';
+  const warpLabel = wormholesUsed === 1 ? 'warp' : 'warps';
 
   const cardVariant = alienEncounter
     ? styles.cardAlien
@@ -113,6 +115,12 @@ export default function ScanReport({ report }) {
         <p className={styles.hazardNote}>
           Crossed {hazardsCrossed} loose-stone {patchLabel} (+{hazardPenalty} extra moves from
           minor terrain slowdown).
+        </p>
+      )}
+
+      {wormholesUsed > 0 && (
+        <p className={styles.wormholeNote}>
+          Used wormhole shortcut ({wormholesUsed} {warpLabel}).
         </p>
       )}
     </section>

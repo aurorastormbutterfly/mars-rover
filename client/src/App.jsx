@@ -51,12 +51,19 @@ const LEVEL_BRIEFINGS = {
       'Patches of small loose stones now appear on the grid. You can drive over them without crashing, but the rough surface slows the rover down so entering a stone square counts as 3 moves instead of 1. Decide whether it is quicker to power through or detour around.',
     buttonLabel: 'Got it',
   },
+  level7: {
+    badge: 'Level 7 Briefing',
+    title: 'New Feature: Wormhole Pair',
+    message:
+      'A linked pair of glowing purple wormholes now appears on the grid. Driving onto either swirl teleports the rover straight to the other one in a single move, keeping the same facing direction. Check the exit before jumping in, as a wormhole can occasionally drop you next to an alien.',
+    buttonLabel: 'Got it',
+  },
 };
 
 function readSeenBriefings() {
   try {
     if (typeof window.localStorage?.getItem !== 'function') {
-      return new Set(['level1', 'level3', 'level5']);
+      return new Set(['level1', 'level3', 'level5', 'level7']);
     }
     const raw = window.localStorage.getItem(BRIEFINGS_STORAGE_KEY);
     if (!raw) {
@@ -146,7 +153,9 @@ export default function App() {
           ? 'level3'
           : level >= 5 && !seenBriefings.has('level5')
             ? 'level5'
-            : null;
+            : level >= 7 && !seenBriefings.has('level7')
+              ? 'level7'
+              : null;
 
   function handleDismissBriefing(key) {
     setSeenBriefings((prev) => {
@@ -325,6 +334,7 @@ export default function App() {
       goal: board.goal,
       obstacles: board.obstacles,
       hazards: board.hazards || [],
+      wormholes: board.wormholes || [],
       commands: parsed.commands,
     });
 

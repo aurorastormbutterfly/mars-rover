@@ -135,3 +135,14 @@
   line-height: 1.45;
   color: #f7d688;
 }
+
+.wormholeNote {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: $radius-sm;
+  background: rgba(167, 112, 239, 0.12);
+  border: 1px solid rgba(167, 112, 239, 0.38);
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: #dcc2ff;
+}

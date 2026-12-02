@@ -12,7 +12,7 @@ describe('App', () => {
     vi.restoreAllMocks();
     storageMap = new Map([
       ['mars_rover_player', 'Explorer'],
-      ['mars_rover_briefings', JSON.stringify(['level1', 'level3', 'level5'])],
+      ['mars_rover_briefings', JSON.stringify(['level1', 'level3', 'level5', 'level7'])],
     ]);
     vi.stubGlobal('localStorage', {
       getItem: (key) => (storageMap.has(key) ? storageMap.get(key) : null),
@@ -135,7 +135,7 @@ describe('App', () => {
   it('prompts first-time visitors to claim a callsign with a PIN and remembers it on return visits', async () => {
     const user = userEvent.setup();
     storageMap.clear();
-    storageMap.set('mars_rover_briefings', JSON.stringify(['level1', 'level3', 'level5']));
+    storageMap.set('mars_rover_briefings', JSON.stringify(['level1', 'level3', 'level5', 'level7']));
 
     fetchMock.mockImplementation((url) => {
       if (url === '/api/auth/claim') {
@@ -286,10 +286,19 @@ describe('App', () => {
     await user.click(within(l5Dialog).getByRole('button', { name: /got it/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    // Revisiting Level 3, Level 5, and remounting on Level 1 should not show briefings again
+    // Navigating to Level 7 for the first time shows the wormhole briefing
+    await user.click(screen.getByRole('button', { name: /^L7\b/i }));
+    const l7Dialog = screen.getByRole('dialog');
+    expect(l7Dialog).toHaveTextContent(/wormhole/i);
+    expect(l7Dialog).toHaveTextContent(/alien/i);
+    await user.click(within(l7Dialog).getByRole('button', { name: /got it/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Revisiting Level 3, Level 5, Level 7, and remounting on Level 1 should not show briefings again
     await user.click(screen.getByRole('button', { name: /^L2\b/i }));
     await user.click(screen.getByRole('button', { name: /^L3\b/i }));
     await user.click(screen.getByRole('button', { name: /^L5\b/i }));
+    await user.click(screen.getByRole('button', { name: /^L7\b/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     unmount();
@@ -382,5 +391,31 @@ describe('App', () => {
         }),
       })
     );
+  });
+
+  it('teleports through a wormhole pair to reach Beacon B and logs the shortcut', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
+      level: 7,
+      gridSize: 9,
+      start: { x: 0, y: 0, dir: 'E' },
+      goal: { x: 5, y: 4 },
+      obstacles: [],
+      hazards: [],
+      wormholes: [{ a: { x: 1, y: 0 }, b: { x: 4, y: 4 } }],
+      minSteps: 9,
+      parMoves: 2,
+    });
+
+    const { container } = render(<App />);
+    expect(container.querySelectorAll('g.wormhole-portal')).toHaveLength(2);
+
+    await user.type(screen.getByLabelText(/route commands/i), 'FF');
+    await user.click(screen.getByRole('button', { name: /launch route/i }));
+
+    const report = await screen.findByLabelText(/rover telemetry scan report/i, {}, { timeout: 3500 });
+    expect(within(report).getByText(/target confirmed/i)).toBeInTheDocument();
+    expect(within(report).getByText(/wormhole/i)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/beacon reached in 2 moves/i);
   });
 });

@@ -210,6 +210,51 @@ export default function RoverGrid({
         .attr('stroke-width', 0.9);
     });
 
+    // Paired wormhole portals (two-way teleport shortcut)
+    const wormholeEnds = (board.wormholes || []).flatMap((portal) => [portal.a, portal.b]);
+    const wormholeGroups = root
+      .selectAll('g.wormhole-portal')
+      .data(wormholeEnds)
+      .join('g')
+      .attr('class', 'wormhole-portal')
+      .attr(
+        'transform',
+        (d) => `translate(${d.x * cellSize + cellSize / 2}, ${d.y * cellSize + cellSize / 2})`
+      );
+
+    const wr = cellSize * 0.35;
+    wormholeGroups
+      .append('circle')
+      .attr('r', wr)
+      .attr('fill', 'rgba(167, 112, 239, 0.16)')
+      .attr('stroke', '#a770ef')
+      .attr('stroke-width', 1.8)
+      .attr('stroke-dasharray', '5 3');
+
+    wormholeGroups
+      .append('circle')
+      .attr('r', wr * 0.68)
+      .attr('fill', 'rgba(139, 224, 255, 0.1)')
+      .attr('stroke', '#c79bf7')
+      .attr('stroke-width', 1.4)
+      .attr('stroke-dasharray', '8 4');
+
+    wormholeGroups
+      .append('path')
+      .attr(
+        'd',
+        `M ${-wr * 0.42},0 C ${-wr * 0.2},${-wr * 0.55} ${wr * 0.2},${wr * 0.55} ${wr * 0.42},0`
+      )
+      .attr('fill', 'none')
+      .attr('stroke', '#8be0ff')
+      .attr('stroke-width', 1.6)
+      .attr('stroke-linecap', 'round');
+
+    wormholeGroups
+      .append('circle')
+      .attr('r', Math.max(2.4, wr * 0.22))
+      .attr('fill', '#e8d5ff');
+
     // Start pad (A)
     const startCx = board.start.x * cellSize + cellSize / 2;
     const startCy = board.start.y * cellSize + cellSize / 2;
@@ -407,17 +452,26 @@ export default function RoverGrid({
     const timeouts = [];
     let prevX = center(board.start.x);
     let prevY = center(board.start.y);
-    const visitedPoints = [[prevX, prevY]];
+    const trailSegments = [[[prevX, prevY]]];
     const lineGen = d3.line();
+    const renderSegments = (segs) =>
+      segs
+        .filter((seg) => seg.length > 0)
+        .map((seg) => lineGen(seg))
+        .join(' ');
     let currentAngle = DIR_ANGLES[board.start.dir];
     let prevTransform = `translate(${prevX}, ${prevY}) rotate(${currentAngle})`;
 
-    trail.attr('d', lineGen(visitedPoints));
+    trail.attr('d', renderSegments(trailSegments));
 
     let elapsedMs = 0;
 
     simulation.steps.slice(1).forEach((step, idx) => {
-      const stepDuration = step.onHazard ? Math.round(STEP_MS * 1.9) : STEP_MS;
+      const stepDuration = step.warpedFrom
+        ? Math.round(STEP_MS * 1.65)
+        : step.onHazard
+          ? Math.round(STEP_MS * 1.9)
+          : STEP_MS;
       const startDelay = elapsedMs;
       elapsedMs += stepDuration;
 
@@ -433,25 +487,91 @@ export default function RoverGrid({
         const fromY = prevY;
         const fromTransform = prevTransform;
         const toTransform = `translate(${tx}, ${ty}) rotate(${currentAngle})`;
-        const basePoints = [...visitedPoints];
 
-        visitedPoints.push([tx, ty]);
-        prevX = tx;
-        prevY = ty;
-        prevTransform = toTransform;
+        if (step.warpedFrom) {
+          const entryX = center(step.warpedFrom.x);
+          const entryY = center(step.warpedFrom.y);
+          const completedSegments = trailSegments.slice(0, -1).map((seg) => [...seg]);
+          const activeBase = [...trailSegments[trailSegments.length - 1]];
 
-        const interpTransform = d3.interpolateString(fromTransform, toTransform);
-        const interpX = d3.interpolateNumber(fromX, tx);
-        const interpY = d3.interpolateNumber(fromY, ty);
+          trailSegments[trailSegments.length - 1].push([entryX, entryY]);
+          trailSegments.push([[tx, ty]]);
+          prevX = tx;
+          prevY = ty;
+          prevTransform = toTransform;
 
-        rover
-          .transition(
-            d3.transition().duration(stepDuration - 30).ease(d3.easeCubicInOut)
-          )
-          .attrTween('transform', () => (t) => {
-            trail.attr('d', lineGen([...basePoints, [interpX(t), interpY(t)]]));
-            return interpTransform(t);
-          });
+          const intoX = d3.interpolateNumber(fromX, entryX);
+          const intoY = d3.interpolateNumber(fromY, entryY);
+          const angleSnapshot = currentAngle;
+
+          crashLayer
+            .append('circle')
+            .attr('cx', entryX)
+            .attr('cy', entryY)
+            .attr('r', cellSize * 0.4)
+            .attr('fill', 'none')
+            .attr('stroke', '#c79bf7')
+            .attr('stroke-width', 2)
+            .attr('stroke-dasharray', '4 3');
+
+          crashLayer
+            .append('circle')
+            .attr('cx', tx)
+            .attr('cy', ty)
+            .attr('r', cellSize * 0.4)
+            .attr('fill', 'none')
+            .attr('stroke', '#8be0ff')
+            .attr('stroke-width', 2)
+            .attr('stroke-dasharray', '4 3');
+
+          rover
+            .transition(
+              d3.transition().duration(stepDuration - 30).ease(d3.easeCubicInOut)
+            )
+            .attrTween('transform', () => (t) => {
+              if (t < 0.5) {
+                const u = t * 2;
+                const cx = intoX(u);
+                const cy = intoY(u);
+                trail.attr('d', renderSegments([...completedSegments, [...activeBase, [cx, cy]]]));
+                const scale = 1 - 0.85 * u;
+                const spin = angleSnapshot + 180 * u;
+                return `translate(${cx}, ${cy}) rotate(${spin}) scale(${scale})`;
+              }
+              const u = (t - 0.5) * 2;
+              trail.attr(
+                'd',
+                renderSegments([...completedSegments, [...activeBase, [entryX, entryY]], [[tx, ty]]])
+              );
+              const scale = 0.15 + 0.85 * u;
+              const spin = angleSnapshot - 180 * (1 - u);
+              return `translate(${tx}, ${ty}) rotate(${spin}) scale(${scale})`;
+            });
+        } else {
+          const completedSegments = trailSegments.slice(0, -1).map((seg) => [...seg]);
+          const activeBase = [...trailSegments[trailSegments.length - 1]];
+
+          trailSegments[trailSegments.length - 1].push([tx, ty]);
+          prevX = tx;
+          prevY = ty;
+          prevTransform = toTransform;
+
+          const interpTransform = d3.interpolateString(fromTransform, toTransform);
+          const interpX = d3.interpolateNumber(fromX, tx);
+          const interpY = d3.interpolateNumber(fromY, ty);
+
+          rover
+            .transition(
+              d3.transition().duration(stepDuration - 30).ease(d3.easeCubicInOut)
+            )
+            .attrTween('transform', () => (t) => {
+              trail.attr(
+                'd',
+                renderSegments([...completedSegments, [...activeBase, [interpX(t), interpY(t)]]])
+              );
+              return interpTransform(t);
+            });
+        }
 
         if (step.onHazard) {
           crashLayer
@@ -542,9 +662,12 @@ export default function RoverGrid({
           const hopY = d3.interpolateNumber(startAy, targetAy);
           const hopHeight = cellSize * 0.28;
 
+          const hopDelay = step.warpedFrom
+            ? Math.floor(stepDuration * 0.62)
+            : Math.floor(STEP_MS * 0.45);
           alienActor
             .transition(
-              d3.transition().delay(Math.floor(STEP_MS * 0.45)).duration(340).ease(d3.easeCubicOut)
+              d3.transition().delay(hopDelay).duration(340).ease(d3.easeCubicOut)
             )
             .attrTween('transform', () => (t) => {
               const arc = -Math.sin(t * Math.PI) * hopHeight;
