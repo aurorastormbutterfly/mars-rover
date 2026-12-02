@@ -175,4 +175,77 @@ describe('App', () => {
     expect(screen.getByText('Fern')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /switch pilot/i })).toBeInTheDocument();
   });
+
+  it('executes a winning route entered via CommandPanel, displays confirmed scan report, saves attempt, and resets cleanly', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
+      level: 1,
+      gridSize: 6,
+      start: { x: 2, y: 4, dir: 'N' },
+      goal: { x: 4, y: 2 },
+      obstacles: [{ x: 2, y: 1 }],
+      minSteps: 4,
+      parMoves: 5,
+    });
+
+    render(<App />);
+
+    // Queue FFRFF using the actual CommandPanel buttons
+    await user.click(screen.getByRole('button', { name: /move forward/i }));
+    await user.click(screen.getByRole('button', { name: /move forward/i }));
+    await user.click(screen.getByRole('button', { name: /turn right/i }));
+    await user.click(screen.getByRole('button', { name: /move forward/i }));
+    await user.click(screen.getByRole('button', { name: /move forward/i }));
+
+    expect(screen.getByLabelText(/route commands/i)).toHaveValue('FFRFF');
+
+    await user.click(screen.getByRole('button', { name: /launch route/i }));
+
+    // Wait for step-by-step rover animation to finish and show confirmed telemetry report
+    expect(await screen.findByText(/target confirmed/i, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/beacon reached in 5 commands \(optimal: 5\)/i);
+    expect(screen.getByText(/beacon b signal locked/i)).toBeInTheDocument();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/attempts',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          playerName: 'Explorer',
+          level: 1,
+          moveCount: 5,
+          parMoves: 5,
+          commands: 'FFRFF',
+        }),
+      })
+    );
+
+    // Reset Rover clears scan report and returns rover to Pad A
+    await user.click(screen.getByRole('button', { name: /reset rover/i }));
+    expect(screen.queryByText(/target confirmed/i)).not.toBeInTheDocument();
+    expect(screen.getByText('(2, 4) N')).toBeInTheDocument();
+  });
+
+  it('shows mismatch scan report and does not save an attempt when the rover overshoots Beacon B', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
+      level: 1,
+      gridSize: 6,
+      start: { x: 2, y: 4, dir: 'N' },
+      goal: { x: 4, y: 2 },
+      obstacles: [{ x: 2, y: 1 }],
+      minSteps: 4,
+      parMoves: 5,
+    });
+
+    render(<App />);
+
+    await user.type(screen.getByLabelText(/route commands/i), 'FFRFFF');
+    await user.click(screen.getByRole('button', { name: /launch route/i }));
+
+    expect(await screen.findByText(/target mismatch/i, {}, { timeout: 3500 })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/overshot beacon b/i);
+    expect(screen.getByText(/1 tile from beacon b/i)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/attempts', expect.anything());
+  });
 });

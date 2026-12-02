@@ -258,9 +258,12 @@ export default function RoverGrid({
 
     let cancelled = false;
     const timeouts = [];
-    const visitedPoints = [[center(board.start.x), center(board.start.y)]];
+    let prevX = center(board.start.x);
+    let prevY = center(board.start.y);
+    const visitedPoints = [[prevX, prevY]];
     const lineGen = d3.line();
     let currentAngle = DIR_ANGLES[board.start.dir];
+    let prevTransform = `translate(${prevX}, ${prevY}) rotate(${currentAngle})`;
 
     trail.attr('d', lineGen(visitedPoints));
 
@@ -273,15 +276,29 @@ export default function RoverGrid({
 
         const tx = center(step.x);
         const ty = center(step.y);
+        const fromX = prevX;
+        const fromY = prevY;
+        const fromTransform = prevTransform;
+        const toTransform = `translate(${tx}, ${ty}) rotate(${currentAngle})`;
+        const basePoints = [...visitedPoints];
+
+        visitedPoints.push([tx, ty]);
+        prevX = tx;
+        prevY = ty;
+        prevTransform = toTransform;
+
+        const interpTransform = d3.interpolateString(fromTransform, toTransform);
+        const interpX = d3.interpolateNumber(fromX, tx);
+        const interpY = d3.interpolateNumber(fromY, ty);
 
         rover
           .transition(
             d3.transition().duration(STEP_MS - 30).ease(d3.easeCubicInOut)
           )
-          .attr('transform', `translate(${tx}, ${ty}) rotate(${currentAngle})`);
-
-        visitedPoints.push([tx, ty]);
-        trail.attr('d', lineGen(visitedPoints));
+          .attrTween('transform', () => (t) => {
+            trail.attr('d', lineGen([...basePoints, [interpX(t), interpY(t)]]));
+            return interpTransform(t);
+          });
 
         if (step.status === 'hit_obstacle' || step.status === 'out_of_bounds') {
           crashLayer
