@@ -2,14 +2,19 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from './app.js';
 import { createScoreService, createInMemoryRepository } from './scoreService.js';
+import { createAuthService, createInMemoryPlayerRepository } from './authService.js';
 
 describe('Express API (integration)', () => {
   let app;
 
   beforeEach(() => {
     const scoreService = createScoreService(createInMemoryRepository());
+    const authService = createAuthService(createInMemoryPlayerRepository(), {
+      secret: 'test-secret',
+    });
     app = createApp({
       scoreService,
+      authService,
       checkDb: async () => true,
     });
   });
@@ -147,5 +152,54 @@ describe('Express API (integration)', () => {
     const progress = await request(app).get('/api/progress?player=RoverAce');
     expect(progress.body.completedCount).toBe(0);
     expect(progress.body.highestLevel).toBe(0);
+  });
+
+  it('locks a claimed callsign behind its PIN and blocks unauthorized writes or resets', async () => {
+    // Claim callsign with a PIN
+    const claim = await request(app)
+      .post('/api/auth/claim')
+      .send({ playerName: 'CommanderFern', pin: '4321' });
+    expect(claim.status).toBe(201);
+    expect(claim.body.playerName).toBe('CommanderFern');
+    expect(claim.body.token).toBeTruthy();
+
+    // Someone else trying the same callsign with a wrong PIN gets 401
+    const badUnlock = await request(app)
+      .post('/api/auth/claim')
+      .send({ playerName: 'CommanderFern', pin: '0000' });
+    expect(badUnlock.status).toBe(401);
+
+    // Writing an attempt without the token gets 401
+    const unauthAttempt = await request(app).post('/api/attempts').send({
+      playerName: 'CommanderFern',
+      level: 1,
+      moveCount: 6,
+      parMoves: 5,
+      commands: 'FFRFFF',
+    });
+    expect(unauthAttempt.status).toBe(401);
+
+    // Writing with the valid Bearer token succeeds
+    const authAttempt = await request(app)
+      .post('/api/attempts')
+      .set('Authorization', `Bearer ${claim.body.token}`)
+      .send({
+        playerName: 'CommanderFern',
+        level: 1,
+        moveCount: 6,
+        parMoves: 5,
+        commands: 'FFRFFF',
+      });
+    expect(authAttempt.status).toBe(201);
+
+    // Resetting without the token gets 401
+    const unauthReset = await request(app).delete('/api/progress?player=CommanderFern');
+    expect(unauthReset.status).toBe(401);
+
+    // Resetting with the token succeeds
+    const authReset = await request(app)
+      .delete('/api/progress?player=CommanderFern')
+      .set('Authorization', `Bearer ${claim.body.token}`);
+    expect(authReset.status).toBe(200);
   });
 });

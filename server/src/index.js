@@ -1,6 +1,8 @@
 import { createDbPool, ensureSchema } from './db.js';
 import { createPostgresRepository } from './scoreRepository.js';
+import { createPostgresPlayerRepository } from './playerRepository.js';
 import { createScoreService } from './scoreService.js';
+import { createAuthService } from './authService.js';
 import { createApp } from './app.js';
 
 const PORT = Number(process.env.PORT || 3001);
@@ -28,8 +30,12 @@ async function start() {
   }
 
   const repository = createPostgresRepository(pool);
+  const playerRepository = createPostgresPlayerRepository(pool);
   const scoreService = createScoreService(repository);
-  const app = createApp({ scoreService, checkDb });
+  const authService = createAuthService(playerRepository, {
+    secret: process.env.SESSION_SECRET || process.env.PGPASSWORD || 'dev-session-secret',
+  });
+  const app = createApp({ scoreService, authService, checkDb });
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[Server] Mars Rover API listening on port ${PORT}`);

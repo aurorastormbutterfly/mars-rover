@@ -1,7 +1,14 @@
 import express from 'express';
 import { ValidationError } from './scoreService.js';
+import { AuthError } from './authService.js';
 
-export function createApp({ scoreService, checkDb }) {
+function extractBearerToken(req) {
+  const header = req.get('Authorization') || '';
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : null;
+}
+
+export function createApp({ scoreService, authService, checkDb }) {
   const app = express();
   app.use(express.json());
 
@@ -17,6 +24,15 @@ export function createApp({ scoreService, checkDb }) {
     }
   });
 
+  app.post('/api/auth/claim', async (req, res, next) => {
+    try {
+      const result = await authService.claimOrUnlock(req.body);
+      res.status(result.created ? 201 : 200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get('/api/progress', async (req, res, next) => {
     try {
       const progress = await scoreService.getPlayerProgress(req.query.player);
@@ -28,6 +44,9 @@ export function createApp({ scoreService, checkDb }) {
 
   app.delete('/api/progress/:level', async (req, res, next) => {
     try {
+      if (authService) {
+        await authService.assertAuthorized(req.query.player, extractBearerToken(req));
+      }
       const result = await scoreService.resetLevel(req.query.player, req.params.level);
       res.json(result);
     } catch (err) {
@@ -37,6 +56,9 @@ export function createApp({ scoreService, checkDb }) {
 
   app.delete('/api/progress', async (req, res, next) => {
     try {
+      if (authService) {
+        await authService.assertAuthorized(req.query.player, extractBearerToken(req));
+      }
       const result = await scoreService.resetAllLevels(req.query.player);
       res.json(result);
     } catch (err) {
@@ -46,6 +68,9 @@ export function createApp({ scoreService, checkDb }) {
 
   app.post('/api/attempts', async (req, res, next) => {
     try {
+      if (authService) {
+        await authService.assertAuthorized(req.body?.playerName, extractBearerToken(req));
+      }
       const record = await scoreService.recordAttempt(req.body);
       res.status(201).json({ record });
     } catch (err) {
@@ -66,6 +91,9 @@ export function createApp({ scoreService, checkDb }) {
   app.use((err, _req, res, _next) => {
     if (err instanceof ValidationError) {
       return res.status(400).json({ error: err.message });
+    }
+    if (err instanceof AuthError) {
+      return res.status(401).json({ error: err.message });
     }
     console.error('[API Error]', err);
     return res.status(500).json({ error: 'Internal server error' });

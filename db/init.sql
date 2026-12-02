@@ -1,3 +1,10 @@
+CREATE TABLE IF NOT EXISTS players (
+  player_name VARCHAR(50) PRIMARY KEY,
+  player_name_lower VARCHAR(50) NOT NULL UNIQUE,
+  pin_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS level_records (
   id SERIAL PRIMARY KEY,
   player_name VARCHAR(50) NOT NULL,
