@@ -20,12 +20,55 @@ import RoverGrid from './components/RoverGrid.jsx';
 import CommandPanel from './components/CommandPanel.jsx';
 import ProgressPanel from './components/ProgressPanel.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
+import BriefingDialog from './components/BriefingDialog.jsx';
 import ScanReport from './components/ScanReport.jsx';
 import CallsignDialog from './components/CallsignDialog.jsx';
 import styles from './App.module.scss';
 
 const PLAYER_STORAGE_KEY = 'mars_rover_player';
 const TOKEN_STORAGE_KEY = 'mars_rover_token';
+const BRIEFINGS_STORAGE_KEY = 'mars_rover_briefings';
+
+const LEVEL_BRIEFINGS = {
+  level1: {
+    badge: 'Level 1 Briefing',
+    title: 'Welcome to Mars Mission Control',
+    message:
+      'Use F, B, L, and R to guide your rover from Pad A to Beacon B. Avoid rocks and sector edges, and try to find the quickest route to the beacon.',
+    buttonLabel: 'Start Mission',
+  },
+  level3: {
+    badge: 'Level 3 Briefing',
+    title: 'New Hazard: Curious Martians',
+    message:
+      'Some rocks now have an alien peeking out from behind them. Keep the rover at least two squares away from alien rocks in every direction, including diagonals. Normal rocks are still safe to pass right next to.',
+    buttonLabel: 'Got it',
+  },
+};
+
+function readSeenBriefings() {
+  try {
+    if (typeof window.localStorage?.getItem !== 'function') {
+      return new Set(['level1', 'level3']);
+    }
+    const raw = window.localStorage.getItem(BRIEFINGS_STORAGE_KEY);
+    if (!raw) {
+      return new Set();
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeSeenBriefings(seenSet) {
+  try {
+    window.localStorage?.setItem?.(BRIEFINGS_STORAGE_KEY, JSON.stringify([...seenSet]));
+  } catch {
+    // Ignore storage errors in restricted/private browser contexts
+  }
+}
 
 function readInitialPlayerState() {
   try {
@@ -85,6 +128,25 @@ export default function App() {
   const [apiOffline, setApiOffline] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
   const [lastReport, setLastReport] = useState(null);
+  const [seenBriefings, setSeenBriefings] = useState(readSeenBriefings);
+
+  const activeBriefingKey =
+    showCallsignPrompt || pendingAction
+      ? null
+      : level === 1 && !seenBriefings.has('level1')
+        ? 'level1'
+        : level >= 3 && !seenBriefings.has('level3')
+          ? 'level3'
+          : null;
+
+  function handleDismissBriefing(key) {
+    setSeenBriefings((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      writeSeenBriefings(next);
+      return next;
+    });
+  }
 
   const loadBackendData = useCallback(async (activePlayer) => {
     try {
@@ -315,6 +377,14 @@ export default function App() {
       return;
     }
 
+    if (result.outcome === 'alien_encounter') {
+      setStatus({
+        type: 'error',
+        text: `Curious alien spotted near (${result.blockedAt.x}, ${result.blockedAt.y})! Stay at least two squares away from alien rocks.`,
+      });
+      return;
+    }
+
     if (result.scanReport?.overshotTarget) {
       setStatus({
         type: 'error',
@@ -325,7 +395,7 @@ export default function App() {
 
     setStatus({
       type: 'error',
-      text: `Stopped at (${result.finalPosition.x}, ${result.finalPosition.y}) — scan report did not detect Beacon B.`,
+      text: `Stopped at (${result.finalPosition.x}, ${result.finalPosition.y}): scan report did not detect Beacon B.`,
     });
   }
 
@@ -428,6 +498,16 @@ export default function App() {
           confirmLabel="Reset All"
           onConfirm={confirmResetAll}
           onCancel={() => setPendingAction(null)}
+        />
+      )}
+
+      {activeBriefingKey && (
+        <BriefingDialog
+          badge={LEVEL_BRIEFINGS[activeBriefingKey].badge}
+          title={LEVEL_BRIEFINGS[activeBriefingKey].title}
+          message={LEVEL_BRIEFINGS[activeBriefingKey].message}
+          buttonLabel={LEVEL_BRIEFINGS[activeBriefingKey].buttonLabel}
+          onClose={() => handleDismissBriefing(activeBriefingKey)}
         />
       )}
     </div>

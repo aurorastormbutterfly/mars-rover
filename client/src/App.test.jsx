@@ -10,7 +10,10 @@ describe('App', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    storageMap = new Map([['mars_rover_player', 'Explorer']]);
+    storageMap = new Map([
+      ['mars_rover_player', 'Explorer'],
+      ['mars_rover_briefings', JSON.stringify(['level1', 'level3'])],
+    ]);
     vi.stubGlobal('localStorage', {
       getItem: (key) => (storageMap.has(key) ? storageMap.get(key) : null),
       setItem: (key, val) => storageMap.set(key, String(val)),
@@ -132,6 +135,7 @@ describe('App', () => {
   it('prompts first-time visitors to claim a callsign with a PIN and remembers it on return visits', async () => {
     const user = userEvent.setup();
     storageMap.clear();
+    storageMap.set('mars_rover_briefings', JSON.stringify(['level1', 'level3']));
 
     fetchMock.mockImplementation((url) => {
       if (url === '/api/auth/claim') {
@@ -246,6 +250,64 @@ describe('App', () => {
     expect(await screen.findByText(/target mismatch/i, {}, { timeout: 3500 })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/overshot beacon b/i);
     expect(screen.getByText(/1 tile from beacon b/i)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/attempts', expect.anything());
+  });
+
+  it('shows a one-time Level 1 briefing on first access and a one-time Level 3 alien briefing when first reaching Level 3', async () => {
+    const user = userEvent.setup();
+    storageMap.delete('mars_rover_briefings');
+
+    const { unmount } = render(<App />);
+
+    // Level 1 briefing pops up once
+    const l1Dialog = screen.getByRole('dialog');
+    expect(l1Dialog).toHaveTextContent(/avoid.*rocks/i);
+    expect(l1Dialog).toHaveTextContent(/beacon b/i);
+    await user.click(within(l1Dialog).getByRole('button', { name: /start mission|got it/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Navigating to Level 2 should NOT show a briefing
+    await user.click(screen.getByRole('button', { name: /^L2\b/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Navigating to Level 3 for the first time shows the alien briefing
+    await user.click(screen.getByRole('button', { name: /^L3\b/i }));
+    const l3Dialog = screen.getByRole('dialog');
+    expect(l3Dialog).toHaveTextContent(/alien/i);
+    expect(l3Dialog).toHaveTextContent(/two squares/i);
+    await user.click(within(l3Dialog).getByRole('button', { name: /got it/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Revisiting Level 3 and remounting on Level 1 should not show either briefing again
+    await user.click(screen.getByRole('button', { name: /^L2\b/i }));
+    await user.click(screen.getByRole('button', { name: /^L3\b/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    unmount();
+    render(<App />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows alien interference report and does not save an attempt when the rover gets too close to an alien rock', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(boardGenerator, 'generateBoard').mockImplementation((lvl) => ({
+      level: lvl,
+      gridSize: 7,
+      start: { x: 1, y: 5, dir: 'N' },
+      goal: { x: 6, y: 0 },
+      obstacles: [{ x: 3, y: 3, hasAlien: true }],
+      minSteps: 10,
+      parMoves: 11,
+    }));
+
+    render(<App />);
+
+    // Move to (1,4), (1,3), turn East, move to (2,3) right next to alien rock at (3,3)
+    await user.type(screen.getByLabelText(/route commands/i), 'FFRF');
+    await user.click(screen.getByRole('button', { name: /launch route/i }));
+
+    expect(await screen.findByText(/alien interference/i, {}, { timeout: 3500 })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/alien/i);
     expect(fetchMock).not.toHaveBeenCalledWith('/api/attempts', expect.anything());
   });
 });

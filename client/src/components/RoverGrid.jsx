@@ -5,6 +5,84 @@ import styles from './RoverGrid.module.scss';
 const DIR_ANGLES = { N: 0, E: 90, S: 180, W: 270 };
 const STEP_MS = 260;
 
+function appendAlienHead(group, r, yOffset = 0) {
+  // Antennae
+  group
+    .append('line')
+    .attr('x1', -r * 0.2)
+    .attr('y1', yOffset - r * 0.25)
+    .attr('x2', -r * 0.44)
+    .attr('y2', yOffset - r * 0.72)
+    .attr('stroke', '#67d487')
+    .attr('stroke-width', 1.5)
+    .attr('stroke-linecap', 'round');
+
+  group
+    .append('circle')
+    .attr('cx', -r * 0.44)
+    .attr('cy', yOffset - r * 0.75)
+    .attr('r', Math.max(1.8, r * 0.14))
+    .attr('fill', '#b8fad0');
+
+  group
+    .append('line')
+    .attr('x1', r * 0.2)
+    .attr('y1', yOffset - r * 0.25)
+    .attr('x2', r * 0.44)
+    .attr('y2', yOffset - r * 0.72)
+    .attr('stroke', '#67d487')
+    .attr('stroke-width', 1.5)
+    .attr('stroke-linecap', 'round');
+
+  group
+    .append('circle')
+    .attr('cx', r * 0.44)
+    .attr('cy', yOffset - r * 0.75)
+    .attr('r', Math.max(1.8, r * 0.14))
+    .attr('fill', '#b8fad0');
+
+  // Head
+  group
+    .append('ellipse')
+    .attr('cx', 0)
+    .attr('cy', yOffset)
+    .attr('rx', r * 0.48)
+    .attr('ry', r * 0.38)
+    .attr('fill', '#67d487')
+    .attr('stroke', '#2b7042')
+    .attr('stroke-width', 1.2);
+
+  // Curious eyes
+  group
+    .append('circle')
+    .attr('cx', -r * 0.18)
+    .attr('cy', yOffset - r * 0.02)
+    .attr('r', Math.max(1.8, r * 0.13))
+    .attr('fill', '#142118');
+
+  group
+    .append('circle')
+    .attr('cx', r * 0.18)
+    .attr('cy', yOffset - r * 0.02)
+    .attr('r', Math.max(1.8, r * 0.13))
+    .attr('fill', '#142118');
+
+  // Eye highlights
+  group
+    .append('circle')
+    .attr('cx', -r * 0.21)
+    .attr('cy', yOffset - r * 0.06)
+    .attr('r', Math.max(0.8, r * 0.045))
+    .attr('fill', '#f4fff7');
+
+  group
+    .append('circle')
+    .attr('cx', r * 0.15)
+    .attr('cy', yOffset - r * 0.06)
+    .attr('r', Math.max(0.8, r * 0.045))
+    .attr('fill', '#f4fff7');
+}
+
 export default function RoverGrid({
   board,
   simulation,
@@ -143,18 +221,32 @@ export default function RoverGrid({
       .attr('font-family', 'monospace')
       .text('B');
 
-    // Obstacles (Martian rocks/craters)
+    // Obstacles (Martian rocks/craters, with curious aliens peeking behind alien rocks)
     const rockGroups = root
       .selectAll('g.obstacle')
       .data(board.obstacles)
       .join('g')
-      .attr('class', 'obstacle')
+      .attr('class', (d) => (d.hasAlien ? 'obstacle obstacle-alien' : 'obstacle'))
+      .attr('data-obstacle-key', (d) => `${d.x},${d.y}`)
       .attr(
         'transform',
         (d) => `translate(${d.x * cellSize + cellSize / 2}, ${d.y * cellSize + cellSize / 2})`
       );
 
     const r = cellSize * 0.3;
+
+    // Draw peeking aliens behind the rock polygon so they appear to hide behind it
+    rockGroups
+      .filter((d) => Boolean(d.hasAlien))
+      .each(function drawPeeker(d) {
+        const peeker = d3
+          .select(this)
+          .append('g')
+          .attr('class', 'alien-peeker')
+          .attr('data-alien-key', `${d.x},${d.y}`);
+        appendAlienHead(peeker, r, -r * 0.72);
+      });
+
     rockGroups
       .append('polygon')
       .attr(
@@ -183,7 +275,7 @@ export default function RoverGrid({
       .attr('stroke-linejoin', 'round')
       .attr('stroke-opacity', 0.55);
 
-    // Layer for crash indicator
+    // Layer for crash / interference indicator
     root.append('g').attr('class', 'crash-layer');
 
     // Rover SVG group
@@ -225,6 +317,9 @@ export default function RoverGrid({
       .append('polygon')
       .attr('points', `0,${-rv * 1.35} ${rv * 0.48},${-rv * 0.45} ${-rv * 0.48},${-rv * 0.45}`)
       .attr('fill', '#e86f3a');
+
+    // Top layer for animated alien encounter pop-out
+    root.append('g').attr('class', 'alien-encounter-layer');
   }, [board]);
 
   // Effect 2: Animate simulation steps using D3 transitions
@@ -233,17 +328,24 @@ export default function RoverGrid({
     const rover = svg.select('g.rover-sprite');
     const trail = svg.select('path.rover-trail');
     const crashLayer = svg.select('g.crash-layer');
+    const alienLayer = svg.select('g.alien-encounter-layer');
 
     if (rover.empty()) return undefined;
 
     const boardPx = 440;
     const cellSize = boardPx / board.gridSize;
+    const r = cellSize * 0.3;
     const center = (coord) => coord * cellSize + cellSize / 2;
 
     const roverNode = rover.node();
     if (roverNode) {
       d3.interrupt(roverNode);
     }
+    alienLayer.selectAll('*').each(function interruptAlien() {
+      d3.interrupt(this);
+    });
+    alienLayer.selectAll('*').remove();
+    svg.selectAll('g.alien-peeker').attr('opacity', 1);
     crashLayer.selectAll('*').remove();
 
     // Reset view when no simulation is active
@@ -312,14 +414,68 @@ export default function RoverGrid({
             .attr('opacity', 0.95);
         }
 
+        if (step.status === 'alien_encounter' && step.alienAt) {
+          const alienKey = `${step.alienAt.x},${step.alienAt.y}`;
+          svg.select(`g.alien-peeker[data-alien-key="${alienKey}"]`).attr('opacity', 0);
+
+          const startAx = center(step.alienAt.x);
+          const startAy = center(step.alienAt.y);
+          // Hop out from behind the rock to just beside the rover
+          const targetAx = startAx + (tx - startAx) * 0.62;
+          const targetAy = startAy + (ty - startAy) * 0.62;
+
+          crashLayer
+            .append('circle')
+            .attr('cx', tx)
+            .attr('cy', ty)
+            .attr('r', cellSize * 0.42)
+            .attr('fill', 'rgba(103, 212, 135, 0.12)')
+            .attr('stroke', '#67d487')
+            .attr('stroke-width', 2.5)
+            .attr('stroke-dasharray', '4 3');
+
+          const alienActor = alienLayer
+            .append('g')
+            .attr('class', 'alien-actor')
+            .attr('transform', `translate(${startAx}, ${startAy})`);
+
+          // Small green body below head when popping out
+          alienActor
+            .append('ellipse')
+            .attr('cx', 0)
+            .attr('cy', r * 0.35)
+            .attr('rx', r * 0.34)
+            .attr('ry', r * 0.32)
+            .attr('fill', '#4fb870')
+            .attr('stroke', '#2b7042')
+            .attr('stroke-width', 1.2);
+
+          appendAlienHead(alienActor, r * 1.05, -r * 0.15);
+
+          const hopX = d3.interpolateNumber(startAx, targetAx);
+          const hopY = d3.interpolateNumber(startAy, targetAy);
+          const hopHeight = cellSize * 0.28;
+
+          alienActor
+            .transition(
+              d3.transition().delay(Math.floor(STEP_MS * 0.45)).duration(340).ease(d3.easeCubicOut)
+            )
+            .attrTween('transform', () => (t) => {
+              const arc = -Math.sin(t * Math.PI) * hopHeight;
+              const scale = 0.85 + 0.25 * Math.sin(t * Math.PI * 0.5);
+              return `translate(${hopX(t)}, ${hopY(t) + arc}) scale(${scale})`;
+            });
+        }
+
         onStepRef.current?.(step);
 
         if (idx === simulation.steps.length - 2) {
+          const endDelay = step.status === 'alien_encounter' ? STEP_MS + 240 : STEP_MS;
           const endTimer = setTimeout(() => {
             if (!cancelled) {
               onAnimationEndRef.current?.(simulation);
             }
-          }, STEP_MS);
+          }, endDelay);
           timeouts.push(endTimer);
         }
       }, idx * STEP_MS);
@@ -333,6 +489,9 @@ export default function RoverGrid({
       if (roverNode) {
         d3.interrupt(roverNode);
       }
+      alienLayer.selectAll('*').each(function interruptAlien() {
+        d3.interrupt(this);
+      });
     };
   }, [board, simulation, runId]);
 
