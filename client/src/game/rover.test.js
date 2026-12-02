@@ -7,6 +7,7 @@ import {
   turnLeft,
   turnRight,
   findTriggeredAlien,
+  findWormholeExit,
   simulateRoute,
 } from './rover.js';
 
@@ -309,6 +310,63 @@ describe('Mars Rover Engine', () => {
       expect(result.moveCount).toBe(5);
       expect(result.hazardsCrossed).toBe(1);
       expect(result.hazardPenalty).toBe(2);
+    });
+
+    it('teleports between paired wormholes in either direction in 1 move while preserving heading', () => {
+      const wormholes = [{ a: { x: 1, y: 0 }, b: { x: 4, y: 4 } }];
+      expect(findWormholeExit(1, 0, wormholes)).toEqual({ x: 4, y: 4 });
+      expect(findWormholeExit(4, 4, wormholes)).toEqual({ x: 1, y: 0 });
+      expect(findWormholeExit(2, 2, wormholes)).toBeNull();
+
+      // From (0,0,E): F enters portal a(1,0) -> teleports to b(4,4,E) [1 move], then F moves to (5,4,E) [1 move]
+      const result = simulateRoute({
+        gridSize: 6,
+        start: { x: 0, y: 0, dir: 'E' },
+        goal: { x: 5, y: 4 },
+        obstacles: [],
+        wormholes,
+        commands: ['F', 'F'],
+      });
+
+      expect(result.outcome).toBe('reached_goal');
+      expect(result.moveCount).toBe(2);
+      expect(result.wormholesUsed).toBe(1);
+      expect(result.steps[1]).toMatchObject({
+        x: 4,
+        y: 4,
+        dir: 'E',
+        warpedFrom: { x: 1, y: 0 },
+      });
+      expect(result.steps[2]).toMatchObject({ x: 5, y: 4, dir: 'E' });
+      expect(result.scanReport).toMatchObject({
+        beaconDetected: true,
+        wormholesUsed: 1,
+      });
+    });
+
+    it('triggers an alien encounter if a wormhole drops the rover inside an alien danger zone', () => {
+      // Entering a(1,0) warps to b(4,4), which is diagonally adjacent to alien rock at (5,5)
+      const result = simulateRoute({
+        gridSize: 7,
+        start: { x: 0, y: 0, dir: 'E' },
+        goal: { x: 6, y: 0 },
+        obstacles: [{ x: 5, y: 5, hasAlien: true }],
+        wormholes: [{ a: { x: 1, y: 0 }, b: { x: 4, y: 4 } }],
+        commands: ['F', 'F'],
+        rng: () => 0.2,
+      });
+
+      expect(result.outcome).toBe('alien_encounter');
+      expect(result.finalPosition).toEqual({ x: 4, y: 4, dir: 'E' });
+      expect(result.blockedAt).toEqual({ x: 5, y: 5 });
+      expect(result.steps.at(-1)).toMatchObject({
+        x: 4,
+        y: 4,
+        status: 'alien_encounter',
+        warpedFrom: { x: 1, y: 0 },
+        alienAt: { x: 5, y: 5 },
+      });
+      expect(result.scanReport.alienEncounter.message).toMatch(/wormhole/i);
     });
   });
 });

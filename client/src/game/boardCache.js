@@ -3,7 +3,7 @@ import { generateBoard, getLevelConfig } from './boardGenerator.js';
 export const BOARDS_STORAGE_KEY = 'mars_rover_boards';
 
 function hasExpectedFeatures(board, level) {
-  const { alienCount, hazardCount } = getLevelConfig(level);
+  const { alienCount, hazardCount, wormholeCount } = getLevelConfig(level);
   if (alienCount > 0) {
     const currentAliens = Array.isArray(board?.obstacles)
       ? board.obstacles.filter((o) => o.hasAlien).length
@@ -13,6 +13,10 @@ function hasExpectedFeatures(board, level) {
   if (hazardCount > 0) {
     const currentHazards = Array.isArray(board?.hazards) ? board.hazards.length : 0;
     if (currentHazards < hazardCount) return false;
+  }
+  if (wormholeCount > 0) {
+    const currentWormholes = Array.isArray(board?.wormholes) ? board.wormholes.length : 0;
+    if (currentWormholes < wormholeCount) return false;
   }
   return true;
 }

@@ -74,6 +74,36 @@ describe('Board Generator', () => {
     expect(getLevelConfig(10).hazardCount).toBeGreaterThanOrEqual(getLevelConfig(5).hazardCount);
   });
 
+  it('introduces a paired wormhole from level 7 onwards', () => {
+    expect(getLevelConfig(1).wormholeCount).toBe(0);
+    expect(getLevelConfig(6).wormholeCount).toBe(0);
+    expect(getLevelConfig(7).wormholeCount).toBe(1);
+    expect(getLevelConfig(10).wormholeCount).toBe(1);
+  });
+
+  it('uses wormhole shortcuts in Optimal when safe and avoids wormholes whose exit is in an alien zone', () => {
+    // Safe wormhole: (0,0,E) -> F into a(1,0) -> b(4,4,E) -> F to goal(5,4) = 2 moves!
+    const safeShortcut = findOptimalCommands({
+      gridSize: 6,
+      start: { x: 0, y: 0, dir: 'E' },
+      goal: { x: 5, y: 4 },
+      obstacles: [],
+      wormholes: [{ a: { x: 1, y: 0 }, b: { x: 4, y: 4 } }],
+    });
+    expect(safeShortcut).toBe(2);
+
+    // Trapped wormhole: b(4,4) is next to alien at (5,5), so solver must NOT use it and walk instead
+    const trappedPath = findOptimalCommands({
+      gridSize: 7,
+      start: { x: 0, y: 0, dir: 'E' },
+      goal: { x: 3, y: 0 },
+      obstacles: [{ x: 5, y: 5, hasAlien: true }],
+      wormholes: [{ a: { x: 1, y: 0 }, b: { x: 4, y: 4 } }],
+    });
+    // Must step around portal a(1,0) since stepping on it warps into alien trap at (4,4)
+    expect(trappedPath).toBeGreaterThan(3);
+  });
+
   it('uses weighted shortest path (Dijkstra) so Optimal chooses whether to cross or detour around loose stones', () => {
     // Corner scenario: start (0,0,E), goal (2,1), loose stones at (1,0)
     // Through stones: F(3), F(1), R(1), F(1) = 6 moves
@@ -121,16 +151,18 @@ describe('Board Generator', () => {
     expect(optimal).toBeGreaterThanOrEqual(10);
   });
 
-  it('generates solvable boards for all 10 levels with start and goal safely away from alien rocks and valid loose stones', () => {
+  it('generates solvable boards for all 10 levels with valid aliens, loose stones, and wormholes', () => {
     for (let level = 1; level <= MAX_LEVEL; level += 1) {
       const board = generateBoard(level);
-      const { alienCount, hazardCount } = getLevelConfig(level);
+      const { alienCount, hazardCount, wormholeCount } = getLevelConfig(level);
       const obstacleSet = new Set(board.obstacles.map((o) => `${o.x},${o.y}`));
+      const hazardSet = new Set(board.hazards.map((h) => `${h.x},${h.y}`));
       const alienRocks = board.obstacles.filter((o) => o.hasAlien);
 
       expect(board.level).toBe(level);
       expect(alienRocks).toHaveLength(alienCount);
       expect(board.hazards).toHaveLength(hazardCount);
+      expect(board.wormholes).toHaveLength(wormholeCount);
       expect(obstacleSet.has(`${board.start.x},${board.start.y}`)).toBe(false);
       expect(obstacleSet.has(`${board.goal.x},${board.goal.y}`)).toBe(false);
       for (const alien of alienRocks) {
@@ -145,16 +177,29 @@ describe('Board Generator', () => {
           expect(Math.max(Math.abs(hazard.x - alien.x), Math.abs(hazard.y - alien.y))).toBeGreaterThanOrEqual(2);
         }
       }
+      for (const portal of board.wormholes) {
+        for (const end of [portal.a, portal.b]) {
+          const key = `${end.x},${end.y}`;
+          expect(obstacleSet.has(key)).toBe(false);
+          expect(hazardSet.has(key)).toBe(false);
+          expect(key).not.toBe(`${board.start.x},${board.start.y}`);
+          expect(key).not.toBe(`${board.goal.x},${board.goal.y}`);
+        }
+        const sep = Math.abs(portal.a.x - portal.b.x) + Math.abs(portal.a.y - portal.b.y);
+        expect(sep).toBeGreaterThanOrEqual(3);
+      }
       expect(board.minSteps).toBeGreaterThanOrEqual(4);
-      expect(board.parMoves).toBeGreaterThanOrEqual(board.minSteps);
+      expect(board.parMoves).toBeGreaterThanOrEqual(4);
       expect(
-        findShortestGridSteps({
+        findOptimalCommands({
           gridSize: board.gridSize,
           start: board.start,
           goal: board.goal,
           obstacles: board.obstacles,
+          hazards: board.hazards,
+          wormholes: board.wormholes,
         })
-      ).toBe(board.minSteps);
+      ).toBe(board.parMoves);
     }
   });
 });

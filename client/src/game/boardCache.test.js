@@ -110,6 +110,28 @@ describe('boardCache', () => {
     expect(cache[5]).toBe(freshLevel5);
   });
 
+  it('regenerates stale cached boards on level 7+ that predate wormholes', () => {
+    const staleLevel7 = {
+      ...makeFakeBoard(7, 0),
+      obstacles: [
+        { x: 1, y: 1, hasAlien: true },
+        { x: 5, y: 5, hasAlien: true },
+      ],
+      hazards: [{ x: 0, y: 3 }, { x: 2, y: 4 }, { x: 4, y: 2 }, { x: 6, y: 1 }],
+    };
+    const freshLevel7 = {
+      ...staleLevel7,
+      wormholes: [{ a: { x: 0, y: 4 }, b: { x: 6, y: 6 } }],
+    };
+    const generator = vi.fn(() => freshLevel7);
+
+    const { board, cache } = getBoardForLevel({ 7: staleLevel7 }, 7, generator);
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(generator).toHaveBeenCalledWith(7);
+    expect(board).toBe(freshLevel7);
+    expect(cache[7]).toBe(freshLevel7);
+  });
+
   it('clears all cached levels and generates a fresh level 1 board on resetAllBoards', () => {
     let seq = 1;
     const generator = vi.fn((level) => makeFakeBoard(level, seq++));

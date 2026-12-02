@@ -1,6 +1,7 @@
 import {
   DIRECTIONS,
   ROUGH_TERRAIN_COST,
+  findWormholeExit,
   isInsideGrid,
   turnLeft,
   turnRight,
@@ -49,8 +50,10 @@ export function getLevelConfig(rawLevel) {
   } else if (level >= 5) {
     hazardCount = 3;
   }
+  // A linked wormhole pair appears from level 7 onwards
+  const wormholeCount = level >= 7 ? 1 : 0;
 
-  return { level, gridSize, obstacleCount, alienCount, hazardCount, minSteps };
+  return { level, gridSize, obstacleCount, alienCount, hazardCount, wormholeCount, minSteps };
 }
 
 function buildBlockedCellSet(obstacles) {
@@ -98,7 +101,14 @@ export function findShortestGridSteps({ gridSize, start, goal, obstacles = [] })
   return null;
 }
 
-export function findOptimalCommands({ gridSize, start, goal, obstacles = [], hazards = [] }) {
+export function findOptimalCommands({
+  gridSize,
+  start,
+  goal,
+  obstacles = [],
+  hazards = [],
+  wormholes = [],
+}) {
   const blockedSet = buildBlockedCellSet(obstacles);
   if (blockedSet.has(`${start.x},${start.y}`) || blockedSet.has(`${goal.x},${goal.y}`)) {
     return null;
@@ -107,7 +117,7 @@ export function findOptimalCommands({ gridSize, start, goal, obstacles = [], haz
   const hazardSet = new Set(hazards.map((h) => `${h.x},${h.y}`));
   const startKey = `${start.x},${start.y},${start.dir}`;
   const bestDist = new Map([[startKey, 0]]);
-  // Weighted shortest path (Dijkstra) so loose-stone move penalties are factored into Optimal
+  // Weighted shortest path (Dijkstra) factoring in loose-stone penalties and safe wormhole shortcuts
   const frontier = [{ x: start.x, y: start.y, dir: start.dir, dist: 0 }];
 
   while (frontier.length > 0) {
@@ -142,13 +152,30 @@ export function findOptimalCommands({ gridSize, start, goal, obstacles = [], haz
         continue;
       }
 
-      const moveCost = !next.isTurn && hazardSet.has(cellKey) ? ROUGH_TERRAIN_COST : 1;
+      let destX = next.x;
+      let destY = next.y;
+      let moveCost = 1;
+
+      if (!next.isTurn) {
+        const wormholeExit = findWormholeExit(next.x, next.y, wormholes);
+        if (wormholeExit) {
+          // Do not route through a wormhole whose exit drops into an alien zone
+          if (blockedSet.has(`${wormholeExit.x},${wormholeExit.y}`)) {
+            continue;
+          }
+          destX = wormholeExit.x;
+          destY = wormholeExit.y;
+        } else if (hazardSet.has(cellKey)) {
+          moveCost = ROUGH_TERRAIN_COST;
+        }
+      }
+
       const nextDist = current.dist + moveCost;
-      const stateKey = `${next.x},${next.y},${next.dir}`;
+      const stateKey = `${destX},${destY},${next.dir}`;
 
       if (nextDist < (bestDist.get(stateKey) ?? Infinity)) {
         bestDist.set(stateKey, nextDist);
-        frontier.push({ x: next.x, y: next.y, dir: next.dir, dist: nextDist });
+        frontier.push({ x: destX, y: destY, dir: next.dir, dist: nextDist });
       }
     }
   }
@@ -188,8 +215,57 @@ function pickHazards({ gridSize, start, goal, obstacles, hazardCount, rng }) {
   return openCells.slice(0, hazardCount);
 }
 
+function pickWormholes({ gridSize, start, goal, obstacles, hazards, wormholeCount, rng }) {
+  if (wormholeCount <= 0) return [];
+
+  const blockedWithAliens = buildBlockedCellSet(obstacles);
+  const occupied = new Set([
+    `${start.x},${start.y}`,
+    `${goal.x},${goal.y}`,
+    ...obstacles.map((o) => `${o.x},${o.y}`),
+    ...hazards.map((h) => `${h.x},${h.y}`),
+  ]);
+
+  const safeCells = [];
+  const allUnoccupied = [];
+  for (let y = 0; y < gridSize; y += 1) {
+    for (let x = 0; x < gridSize; x += 1) {
+      const key = `${x},${y}`;
+      if (occupied.has(key)) continue;
+      const cell = { x, y };
+      allUnoccupied.push(cell);
+      if (!blockedWithAliens.has(key)) {
+        safeCells.push(cell);
+      }
+    }
+  }
+
+  for (let i = safeCells.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1, rng);
+    [safeCells[i], safeCells[j]] = [safeCells[j], safeCells[i]];
+  }
+  for (let i = allUnoccupied.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1, rng);
+    [allUnoccupied[i], allUnoccupied[j]] = [allUnoccupied[j], allUnoccupied[i]];
+  }
+
+  // At least one portal end is always on a safe tile; the partner end may occasionally sit in an alien zone
+  for (const first of safeCells) {
+    const partner = allUnoccupied.find(
+      (cell) =>
+        Math.abs(cell.x - first.x) + Math.abs(cell.y - first.y) >= 3 &&
+        (cell.x !== first.x || cell.y !== first.y)
+    );
+    if (partner) {
+      return [{ a: first, b: partner }];
+    }
+  }
+
+  return [];
+}
+
 export function generateBoard(rawLevel, rng = Math.random) {
-  const { level, gridSize, obstacleCount, alienCount, hazardCount, minSteps } =
+  const { level, gridSize, obstacleCount, alienCount, hazardCount, wormholeCount, minSteps } =
     getLevelConfig(rawLevel);
 
   // Retry random generation until a solvable board with >= minSteps separation is found
@@ -257,7 +333,29 @@ export function generateBoard(rawLevel, rng = Math.random) {
       if (hazards.length < hazardCount) {
         continue;
       }
-      const parMoves = findOptimalCommands({ gridSize, start, goal, obstacles, hazards });
+      const wormholes = pickWormholes({
+        gridSize,
+        start,
+        goal,
+        obstacles,
+        hazards,
+        wormholeCount,
+        rng,
+      });
+      if (wormholes.length < wormholeCount) {
+        continue;
+      }
+      const parMoves = findOptimalCommands({
+        gridSize,
+        start,
+        goal,
+        obstacles,
+        hazards,
+        wormholes,
+      });
+      if (parMoves === null || parMoves < 4) {
+        continue;
+      }
       return {
         level,
         gridSize,
@@ -265,6 +363,7 @@ export function generateBoard(rawLevel, rng = Math.random) {
         goal,
         obstacles,
         hazards,
+        wormholes,
         minSteps: shortestSteps,
         parMoves,
       };
@@ -284,6 +383,15 @@ export function generateBoard(rawLevel, rng = Math.random) {
       ? fallbackCandidates.slice(0, alienCount).map((pos) => ({ ...pos, hasAlien: true }))
       : [{ x: Math.floor(gridSize / 2), y: Math.floor(gridSize / 2) }];
   const hazards = pickHazards({ gridSize, start, goal, obstacles, hazardCount, rng: () => 0.5 });
+  const wormholes = pickWormholes({
+    gridSize,
+    start,
+    goal,
+    obstacles,
+    hazards,
+    wormholeCount,
+    rng: () => 0.5,
+  });
 
   return {
     level,
@@ -292,7 +400,8 @@ export function generateBoard(rawLevel, rng = Math.random) {
     goal,
     obstacles,
     hazards,
+    wormholes,
     minSteps: findShortestGridSteps({ gridSize, start, goal, obstacles }),
-    parMoves: findOptimalCommands({ gridSize, start, goal, obstacles, hazards }),
+    parMoves: findOptimalCommands({ gridSize, start, goal, obstacles, hazards, wormholes }),
   };
 }

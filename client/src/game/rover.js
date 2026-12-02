@@ -79,6 +79,18 @@ export function findTriggeredAlien(x, y, obstacles = []) {
   return null;
 }
 
+export function findWormholeExit(x, y, wormholes = []) {
+  for (const portal of wormholes) {
+    if (portal.a.x === x && portal.a.y === y) {
+      return { x: portal.b.x, y: portal.b.y };
+    }
+    if (portal.b.x === x && portal.b.y === y) {
+      return { x: portal.a.x, y: portal.a.y };
+    }
+  }
+  return null;
+}
+
 function countAdjacentObstacles(pos, obstacleSet) {
   let count = 0;
   for (const { dx, dy } of Object.values(DELTAS)) {
@@ -99,6 +111,7 @@ function buildScanReport({
   obstacleCollision = null,
   hazardsCrossed = 0,
   hazardPenalty = 0,
+  wormholesUsed = 0,
 }) {
   const distanceToTarget = Math.abs(position.x - goal.x) + Math.abs(position.y - goal.y);
   const terrainIndex = (position.x * 7 + position.y * 13) % TERRAIN_TYPES.length;
@@ -115,6 +128,7 @@ function buildScanReport({
     obstacleCollision,
     hazardsCrossed,
     hazardPenalty,
+    wormholesUsed,
   };
 }
 
@@ -124,6 +138,7 @@ export function simulateRoute({
   goal,
   obstacles = [],
   hazards = [],
+  wormholes = [],
   commands = [],
   rng = Math.random,
 }) {
@@ -135,6 +150,7 @@ export function simulateRoute({
   let moveCount = 0;
   let hazardsCrossed = 0;
   let hazardPenalty = 0;
+  let wormholesUsed = 0;
   let passedGoal = false;
 
   for (const command of commands) {
@@ -167,6 +183,7 @@ export function simulateRoute({
         moveCount,
         hazardsCrossed,
         hazardPenalty,
+        wormholesUsed,
         scanReport: null,
       };
     }
@@ -193,6 +210,7 @@ export function simulateRoute({
         moveCount,
         hazardsCrossed,
         hazardPenalty,
+        wormholesUsed,
         scanReport: buildScanReport({
           position: current,
           goal,
@@ -201,6 +219,7 @@ export function simulateRoute({
           passedGoal,
           hazardsCrossed,
           hazardPenalty,
+          wormholesUsed,
           obstacleCollision: {
             obstacleAt,
             message: OBSTACLE_REPORTS[reportIndex],
@@ -211,9 +230,9 @@ export function simulateRoute({
 
     current = { ...current, x: nextX, y: nextY };
 
-    const triggeredAlien = findTriggeredAlien(current.x, current.y, obstacles);
-    if (triggeredAlien) {
-      const alienAt = { x: triggeredAlien.x, y: triggeredAlien.y };
+    const entryAlien = findTriggeredAlien(current.x, current.y, obstacles);
+    if (entryAlien) {
+      const alienAt = { x: entryAlien.x, y: entryAlien.y };
       const reportIndex = Math.min(
         ALIEN_REPORTS.length - 1,
         Math.floor(rng() * ALIEN_REPORTS.length)
@@ -234,6 +253,7 @@ export function simulateRoute({
         moveCount,
         hazardsCrossed,
         hazardPenalty,
+        wormholesUsed,
         scanReport: buildScanReport({
           position: current,
           goal,
@@ -242,6 +262,7 @@ export function simulateRoute({
           passedGoal,
           hazardsCrossed,
           hazardPenalty,
+          wormholesUsed,
           alienEncounter: {
             alienAt,
             message: ALIEN_REPORTS[reportIndex],
@@ -250,7 +271,57 @@ export function simulateRoute({
       };
     }
 
-    const onHazard = hazardSet.has(`${current.x},${current.y}`);
+    const wormholeExit = findWormholeExit(current.x, current.y, wormholes);
+    let warpedFrom = null;
+    if (wormholeExit) {
+      warpedFrom = { x: current.x, y: current.y };
+      current = { ...current, x: wormholeExit.x, y: wormholeExit.y };
+      wormholesUsed += 1;
+
+      const exitAlien = findTriggeredAlien(current.x, current.y, obstacles);
+      if (exitAlien) {
+        const alienAt = { x: exitAlien.x, y: exitAlien.y };
+        const reportIndex = Math.min(
+          ALIEN_REPORTS.length - 1,
+          Math.floor(rng() * ALIEN_REPORTS.length)
+        );
+        steps.push({
+          ...current,
+          command,
+          status: 'alien_encounter',
+          alienAt,
+          warpedFrom,
+          onHazard: false,
+          moveCost: 1,
+        });
+        return {
+          steps,
+          finalPosition: current,
+          outcome: 'alien_encounter',
+          blockedAt: alienAt,
+          moveCount,
+          hazardsCrossed,
+          hazardPenalty,
+          wormholesUsed,
+          scanReport: buildScanReport({
+            position: current,
+            goal,
+            obstacleSet,
+            reachedGoal: false,
+            passedGoal,
+            hazardsCrossed,
+            hazardPenalty,
+            wormholesUsed,
+            alienEncounter: {
+              alienAt,
+              message: `Wormhole drop-off landed inside an alien zone. ${ALIEN_REPORTS[reportIndex]}`,
+            },
+          }),
+        };
+      }
+    }
+
+    const onHazard = !warpedFrom && hazardSet.has(`${current.x},${current.y}`);
     const stepCost = onHazard ? ROUGH_TERRAIN_COST : 1;
     if (onHazard) {
       const extraMoves = ROUGH_TERRAIN_COST - 1;
@@ -267,6 +338,7 @@ export function simulateRoute({
       ...current,
       command,
       status: 'moved',
+      ...(warpedFrom ? { warpedFrom } : {}),
       onHazard,
       moveCost: stepCost,
     });
@@ -288,6 +360,7 @@ export function simulateRoute({
     moveCount,
     hazardsCrossed,
     hazardPenalty,
+    wormholesUsed,
     scanReport: buildScanReport({
       position: current,
       goal,
@@ -296,6 +369,7 @@ export function simulateRoute({
       passedGoal,
       hazardsCrossed,
       hazardPenalty,
+      wormholesUsed,
     }),
   };
 }
