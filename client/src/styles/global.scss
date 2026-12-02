@@ -6,8 +6,14 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  width: 100%;
+  overflow-x: clip;
+}
+
+body {
   font-family: $font-sans;
   background: radial-gradient(circle at top right, #26191a 0%, $bg-deep 55%);
   color: $text-primary;
