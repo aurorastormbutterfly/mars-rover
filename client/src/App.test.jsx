@@ -156,7 +156,8 @@ describe('App', () => {
     // First visit: welcome callsign dialog appears
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText(/pilot callsign/i), 'Fern');
-    await user.type(within(dialog).getByLabelText(/pin/i), '4321');
+    await user.click(within(dialog).getByLabelText(/pin digit 1/i));
+    await user.keyboard('4321');
     await user.click(within(dialog).getByRole('button', { name: /start mission/i }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
