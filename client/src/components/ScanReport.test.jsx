@@ -49,4 +49,30 @@ describe('ScanReport', () => {
     expect(screen.getByText(/1 tile from Beacon B/i)).toBeInTheDocument();
     expect(screen.getByText(/\(5, 2\)/)).toBeInTheDocument();
   });
+
+  it('displays alien interference badge and incident message on an alien encounter', () => {
+    render(
+      <ScanReport
+        report={{
+          coordinates: { x: 2, y: 3 },
+          heading: 'E',
+          beaconDetected: false,
+          overshotTarget: false,
+          distanceToTarget: 5,
+          nearbyObstacles: 1,
+          terrain: 'Dusty crater rim',
+          alienEncounter: {
+            alienAt: { x: 3, y: 3 },
+            message: 'A curious Martian popped out and unscrewed the left rear wheel bolt.',
+          },
+        }}
+      />
+    );
+
+    expect(screen.getByText(/alien interference/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/unscrewed the left rear wheel bolt/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/\(3, 3\)/)).toBeInTheDocument();
+  });
 });

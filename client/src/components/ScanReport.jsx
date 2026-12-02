@@ -13,26 +13,48 @@ export default function ScanReport({ report }) {
     distanceToTarget,
     nearbyObstacles,
     terrain,
+    alienEncounter,
   } = report;
 
   const tileLabel = distanceToTarget === 1 ? 'tile' : 'tiles';
   const rockLabel = nearbyObstacles === 1 ? 'rock' : 'rocks';
 
+  const cardVariant = alienEncounter
+    ? styles.cardAlien
+    : beaconDetected
+      ? styles.cardMatch
+      : styles.cardMismatch;
+
+  const badgeVariant = alienEncounter
+    ? styles.badgeAlien
+    : beaconDetected
+      ? styles.badgeMatch
+      : styles.badgeMismatch;
+
+  const badgeLabel = alienEncounter
+    ? 'Alien Interference'
+    : beaconDetected
+      ? 'Target Confirmed'
+      : 'Target Mismatch';
+
   return (
     <section
-      className={`${styles.card} ${beaconDetected ? styles.cardMatch : styles.cardMismatch}`}
+      className={`${styles.card} ${cardVariant}`}
       aria-label="Rover Telemetry Scan Report"
     >
       <div className={styles.header}>
         <h2 className={styles.title}>Rover Telemetry Scan</h2>
-        <span
-          className={`${styles.badge} ${
-            beaconDetected ? styles.badgeMatch : styles.badgeMismatch
-          }`}
-        >
-          {beaconDetected ? 'Target Confirmed' : 'Target Mismatch'}
+        <span className={`${styles.badge} ${badgeVariant}`}>
+          {badgeLabel}
         </span>
       </div>
+
+      {alienEncounter && (
+        <p className={styles.alienNote}>
+          {alienEncounter.message} (Alien rock at ({alienEncounter.alienAt.x},{' '}
+          {alienEncounter.alienAt.y}))
+        </p>
+      )}
 
       <dl className={styles.grid}>
         <div className={styles.item}>
