@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ALIEN_REPORTS,
+  OBSTACLE_REPORTS,
   parseCommands,
   turnLeft,
   turnRight,
@@ -126,17 +127,38 @@ describe('Mars Rover Engine', () => {
       expect(result.finalPosition).toEqual({ x: 2, y: 4, dir: 'N' });
     });
 
-    it('stops and reports hit_obstacle when colliding with a rock', () => {
+    it('stops and returns a varied crash report when colliding with a rock', () => {
       // Obstacle is at (2,1); from (2,4,N), 3rd F attempts (2,1)
-      const result = simulateRoute({
+      const first = simulateRoute({
         ...baseBoard,
         commands: ['F', 'F', 'F', 'R'],
+        rng: () => 0.0,
+      });
+      const second = simulateRoute({
+        ...baseBoard,
+        commands: ['F', 'F', 'F', 'R'],
+        rng: () => 0.99,
       });
 
-      expect(result.outcome).toBe('hit_obstacle');
-      expect(result.finalPosition).toEqual({ x: 2, y: 2, dir: 'N' });
-      expect(result.blockedAt).toEqual({ x: 2, y: 1 });
-      expect(result.scanReport).toBeNull();
+      expect(first.outcome).toBe('hit_obstacle');
+      expect(first.finalPosition).toEqual({ x: 2, y: 2, dir: 'N' });
+      expect(first.blockedAt).toEqual({ x: 2, y: 1 });
+      expect(first.steps.at(-1)).toMatchObject({
+        status: 'hit_obstacle',
+        obstacleAt: { x: 2, y: 1 },
+      });
+      expect(first.scanReport).toMatchObject({
+        coordinates: { x: 2, y: 2 },
+        beaconDetected: false,
+        obstacleCollision: {
+          obstacleAt: { x: 2, y: 1 },
+        },
+      });
+      expect(OBSTACLE_REPORTS.length).toBeGreaterThanOrEqual(4);
+      expect(OBSTACLE_REPORTS).toContain(first.scanReport.obstacleCollision.message);
+      expect(first.scanReport.obstacleCollision.message).not.toBe(
+        second.scanReport.obstacleCollision.message
+      );
     });
 
     it('stops and reports out_of_bounds when leaving the grid', () => {

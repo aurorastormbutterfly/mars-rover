@@ -75,4 +75,30 @@ describe('ScanReport', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/\(3, 3\)/)).toBeInTheDocument();
   });
+
+  it('displays obstacle collision badge and crash details when hitting a rock', () => {
+    render(
+      <ScanReport
+        report={{
+          coordinates: { x: 2, y: 2 },
+          heading: 'N',
+          beaconDetected: false,
+          overshotTarget: false,
+          distanceToTarget: 2,
+          nearbyObstacles: 1,
+          terrain: 'Red regolith flats',
+          obstacleCollision: {
+            obstacleAt: { x: 2, y: 1 },
+            message: 'A chunk of loose Martian rock crumbled off and jammed the front wheel suspension.',
+          },
+        }}
+      />
+    );
+
+    expect(screen.getByText(/obstacle collision/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/jammed the front wheel suspension/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/\(2, 1\)/)).toBeInTheDocument();
+  });
 });

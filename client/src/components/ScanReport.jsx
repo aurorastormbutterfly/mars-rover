@@ -14,6 +14,7 @@ export default function ScanReport({ report }) {
     nearbyObstacles,
     terrain,
     alienEncounter,
+    obstacleCollision,
   } = report;
 
   const tileLabel = distanceToTarget === 1 ? 'tile' : 'tiles';
@@ -21,21 +22,27 @@ export default function ScanReport({ report }) {
 
   const cardVariant = alienEncounter
     ? styles.cardAlien
-    : beaconDetected
-      ? styles.cardMatch
-      : styles.cardMismatch;
+    : obstacleCollision
+      ? styles.cardCollision
+      : beaconDetected
+        ? styles.cardMatch
+        : styles.cardMismatch;
 
   const badgeVariant = alienEncounter
     ? styles.badgeAlien
-    : beaconDetected
-      ? styles.badgeMatch
-      : styles.badgeMismatch;
+    : obstacleCollision
+      ? styles.badgeCollision
+      : beaconDetected
+        ? styles.badgeMatch
+        : styles.badgeMismatch;
 
   const badgeLabel = alienEncounter
     ? 'Alien Interference'
-    : beaconDetected
-      ? 'Target Confirmed'
-      : 'Target Mismatch';
+    : obstacleCollision
+      ? 'Obstacle Collision'
+      : beaconDetected
+        ? 'Target Confirmed'
+        : 'Target Mismatch';
 
   return (
     <section
@@ -53,6 +60,13 @@ export default function ScanReport({ report }) {
         <p className={styles.alienNote}>
           {alienEncounter.message} (Alien rock at ({alienEncounter.alienAt.x},{' '}
           {alienEncounter.alienAt.y}))
+        </p>
+      )}
+
+      {obstacleCollision && (
+        <p className={styles.collisionNote}>
+          {obstacleCollision.message} (Rock at ({obstacleCollision.obstacleAt.x},{' '}
+          {obstacleCollision.obstacleAt.y}))
         </p>
       )}
 

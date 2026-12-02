@@ -310,4 +310,30 @@ describe('App', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/alien/i);
     expect(fetchMock).not.toHaveBeenCalledWith('/api/attempts', expect.anything());
   });
+
+  it('shows obstacle collision report and highlights the struck rock square when crashing into a rock', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(boardGenerator, 'generateBoard').mockReturnValue({
+      level: 1,
+      gridSize: 6,
+      start: { x: 2, y: 4, dir: 'N' },
+      goal: { x: 4, y: 2 },
+      obstacles: [{ x: 2, y: 1 }],
+      minSteps: 4,
+      parMoves: 5,
+    });
+
+    const { container } = render(<App />);
+
+    // F->(2,3), F->(2,2), F hits rock at (2,1)
+    await user.type(screen.getByLabelText(/route commands/i), 'FFF');
+    await user.click(screen.getByRole('button', { name: /launch route/i }));
+
+    const report = await screen.findByLabelText(/rover telemetry scan report/i, {}, { timeout: 3500 });
+    expect(within(report).getByText(/obstacle collision/i)).toBeInTheDocument();
+    expect(within(report).getByText(/rock at \(2, 1\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/obstacle collision near \(2, 1\)/i);
+    expect(container.querySelector('rect.collision-highlight')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/attempts', expect.anything());
+  });
 });

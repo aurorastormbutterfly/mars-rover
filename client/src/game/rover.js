@@ -25,6 +25,15 @@ export const ALIEN_REPORTS = [
   'A curious Martian swapped the compass sensor for a shiny pebble.',
 ];
 
+export const OBSTACLE_REPORTS = [
+  'Rover clipped a jagged basalt boulder, leaving a deep scratch along the front bumper.',
+  'A chunk of loose Martian rock crumbled off and jammed the front wheel suspension.',
+  'Hard impact against a ridge rock dented the chassis plate and rattled the mast camera.',
+  'Red grit and rock shards wedged into the drive gears, forcing an emergency halt.',
+  'The front fender caught a sharp crater outcrop and bent one of the solar wing brackets.',
+  'A brittle boulder fractured on contact, scattering dust across the optical sensors.',
+];
+
 export function parseCommands(input) {
   const cleaned = String(input ?? '')
     .toUpperCase()
@@ -86,6 +95,7 @@ function buildScanReport({
   reachedGoal,
   passedGoal,
   alienEncounter = null,
+  obstacleCollision = null,
 }) {
   const distanceToTarget = Math.abs(position.x - goal.x) + Math.abs(position.y - goal.y);
   const terrainIndex = (position.x * 7 + position.y * 13) % TERRAIN_TYPES.length;
@@ -99,6 +109,7 @@ function buildScanReport({
     nearbyObstacles: countAdjacentObstacles(position, obstacleSet),
     terrain: reachedGoal ? 'Beacon B landing zone' : TERRAIN_TYPES[terrainIndex],
     alienEncounter,
+    obstacleCollision,
   };
 }
 
@@ -150,14 +161,29 @@ export function simulateRoute({
     }
 
     if (obstacleSet.has(`${nextX},${nextY}`)) {
-      steps.push({ ...current, command, status: 'hit_obstacle' });
+      const obstacleAt = { x: nextX, y: nextY };
+      const reportIndex = Math.min(
+        OBSTACLE_REPORTS.length - 1,
+        Math.floor(rng() * OBSTACLE_REPORTS.length)
+      );
+      steps.push({ ...current, command, status: 'hit_obstacle', obstacleAt });
       return {
         steps,
         finalPosition: current,
         outcome: 'hit_obstacle',
-        blockedAt: { x: nextX, y: nextY },
+        blockedAt: obstacleAt,
         moveCount,
-        scanReport: null,
+        scanReport: buildScanReport({
+          position: current,
+          goal,
+          obstacleSet,
+          reachedGoal: false,
+          passedGoal,
+          obstacleCollision: {
+            obstacleAt,
+            message: OBSTACLE_REPORTS[reportIndex],
+          },
+        }),
       };
     }
 

@@ -402,7 +402,19 @@ export default function RoverGrid({
             return interpTransform(t);
           });
 
-        if (step.status === 'hit_obstacle' || step.status === 'out_of_bounds') {
+        if (step.status === 'hit_obstacle' && step.obstacleAt) {
+          crashLayer
+            .append('rect')
+            .attr('class', 'collision-highlight')
+            .attr('x', step.obstacleAt.x * cellSize + 1.5)
+            .attr('y', step.obstacleAt.y * cellSize + 1.5)
+            .attr('width', cellSize - 3)
+            .attr('height', cellSize - 3)
+            .attr('rx', 6)
+            .attr('fill', 'rgba(224, 82, 82, 0.28)')
+            .attr('stroke', '#e05252')
+            .attr('stroke-width', 2.5);
+        } else if (step.status === 'out_of_bounds') {
           crashLayer
             .append('circle')
             .attr('cx', tx)
