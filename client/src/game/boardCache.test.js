@@ -74,6 +74,21 @@ describe('boardCache', () => {
     expect(loadBoardCache(null)).toEqual({});
   });
 
+  it('regenerates stale cached boards on level 3+ that predate alien rocks', () => {
+    const staleLevel3 = makeFakeBoard(3, 0); // has no alien rocks
+    const freshLevel3 = {
+      ...makeFakeBoard(3, 9),
+      obstacles: [{ x: 2, y: 2, hasAlien: true }],
+    };
+    const generator = vi.fn(() => freshLevel3);
+
+    const { board, cache } = getBoardForLevel({ 3: staleLevel3 }, 3, generator);
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(generator).toHaveBeenCalledWith(3);
+    expect(board).toBe(freshLevel3);
+    expect(cache[3]).toBe(freshLevel3);
+  });
+
   it('clears all cached levels and generates a fresh level 1 board on resetAllBoards', () => {
     let seq = 1;
     const generator = vi.fn((level) => makeFakeBoard(level, seq++));

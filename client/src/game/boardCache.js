@@ -1,9 +1,18 @@
-import { generateBoard } from './boardGenerator.js';
+import { generateBoard, getLevelConfig } from './boardGenerator.js';
 
 export const BOARDS_STORAGE_KEY = 'mars_rover_boards';
 
+function hasExpectedAliens(board, level) {
+  const { alienCount } = getLevelConfig(level);
+  if (alienCount === 0) return true;
+  const currentAliens = Array.isArray(board?.obstacles)
+    ? board.obstacles.filter((o) => o.hasAlien).length
+    : 0;
+  return currentAliens >= alienCount;
+}
+
 export function getBoardForLevel(cache, level, generator = generateBoard) {
-  if (cache && cache[level]) {
+  if (cache && cache[level] && hasExpectedAliens(cache[level], level)) {
     return { board: cache[level], cache };
   }
 

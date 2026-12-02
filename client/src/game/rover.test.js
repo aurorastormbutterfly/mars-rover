@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  ALIEN_REPORTS,
   parseCommands,
   turnLeft,
   turnRight,
+  findTriggeredAlien,
   simulateRoute,
 } from './rover.js';
 
@@ -170,6 +172,78 @@ describe('Mars Rover Engine', () => {
         distanceToTarget: 2,
         nearbyObstacles: 1,
       });
+    });
+
+    it('detects alien danger zones across all 8 surrounding squares including diagonals', () => {
+      const obstacles = [
+        { x: 3, y: 3, hasAlien: true },
+        { x: 0, y: 0, hasAlien: false },
+      ];
+
+      // Directly adjacent and diagonal squares around (3,3) trigger the alien
+      expect(findTriggeredAlien(3, 2, obstacles)).toEqual({ x: 3, y: 3, hasAlien: true });
+      expect(findTriggeredAlien(2, 2, obstacles)).toEqual({ x: 3, y: 3, hasAlien: true });
+      expect(findTriggeredAlien(4, 4, obstacles)).toEqual({ x: 3, y: 3, hasAlien: true });
+
+      // Two squares away from the alien rock is safe
+      expect(findTriggeredAlien(1, 3, obstacles)).toBeNull();
+      expect(findTriggeredAlien(5, 5, obstacles)).toBeNull();
+
+      // Next to a regular rock without an alien is safe
+      expect(findTriggeredAlien(1, 0, obstacles)).toBeNull();
+    });
+
+    it('stops with alien_encounter and a varied report when entering a square adjacent to an alien rock', () => {
+      const result = simulateRoute({
+        gridSize: 7,
+        start: { x: 1, y: 5, dir: 'N' },
+        goal: { x: 6, y: 0 },
+        obstacles: [{ x: 3, y: 3, hasAlien: true }],
+        // From (1,5,N): F->(1,4), F->(1,3), R->E, F->(2,3) [1 tile west of alien rock (3,3)]
+        commands: ['F', 'F', 'R', 'F', 'F'],
+        rng: () => 0.1,
+      });
+
+      expect(result.outcome).toBe('alien_encounter');
+      expect(result.finalPosition).toEqual({ x: 2, y: 3, dir: 'E' });
+      expect(result.blockedAt).toEqual({ x: 3, y: 3 });
+      expect(result.moveCount).toBe(4);
+      expect(result.steps.at(-1)).toMatchObject({
+        x: 2,
+        y: 3,
+        dir: 'E',
+        status: 'alien_encounter',
+        alienAt: { x: 3, y: 3 },
+      });
+      expect(result.scanReport).toMatchObject({
+        coordinates: { x: 2, y: 3 },
+        beaconDetected: false,
+        alienEncounter: {
+          alienAt: { x: 3, y: 3 },
+        },
+      });
+      expect(ALIEN_REPORTS).toContain(result.scanReport.alienEncounter.message);
+    });
+
+    it('also triggers alien_encounter when stepping diagonally next to an alien rock and varies messages', () => {
+      const boardWithAlien = {
+        gridSize: 7,
+        start: { x: 2, y: 5, dir: 'N' },
+        goal: { x: 6, y: 0 },
+        obstacles: [{ x: 3, y: 3, hasAlien: true }],
+        // F->(2,4) is diagonally adjacent to (3,3)
+        commands: ['F', 'F'],
+      };
+
+      const first = simulateRoute({ ...boardWithAlien, rng: () => 0.0 });
+      const second = simulateRoute({ ...boardWithAlien, rng: () => 0.99 });
+
+      expect(first.outcome).toBe('alien_encounter');
+      expect(first.finalPosition).toEqual({ x: 2, y: 4, dir: 'N' });
+      expect(ALIEN_REPORTS.length).toBeGreaterThanOrEqual(4);
+      expect(first.scanReport.alienEncounter.message).not.toBe(
+        second.scanReport.alienEncounter.message
+      );
     });
   });
 });

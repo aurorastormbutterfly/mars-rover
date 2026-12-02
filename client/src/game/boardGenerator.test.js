@@ -56,14 +56,53 @@ describe('Board Generator', () => {
     expect(par).toBe(5);
   });
 
-  it('generates solvable boards for all 10 levels with start and goal at least 4 steps apart', () => {
+  it('scales alien counts from 0 on levels 1-2, 1 on levels 3-4, 2 on levels 5-7, up to 3 on levels 8-10', () => {
+    expect(getLevelConfig(1).alienCount).toBe(0);
+    expect(getLevelConfig(2).alienCount).toBe(0);
+    expect(getLevelConfig(3).alienCount).toBe(1);
+    expect(getLevelConfig(4).alienCount).toBe(1);
+    expect(getLevelConfig(5).alienCount).toBe(2);
+    expect(getLevelConfig(7).alienCount).toBe(2);
+    expect(getLevelConfig(8).alienCount).toBe(3);
+    expect(getLevelConfig(10).alienCount).toBe(3);
+  });
+
+  it('routes shortest steps and optimal commands at least 2 squares away from alien rocks', () => {
+    // Alien rock at (2, 1) blocks its 3x3 zone: x in [1..3], y in [0..2]
+    // From (0, 0) to (4, 0), rover must detour down to y=3:
+    // (0,0)->(0,1)->(0,2)->(0,3)->(1,3)->(2,3)->(3,3)->(4,3)->(4,2)->(4,1)->(4,0) = 10 steps
+    const steps = findShortestGridSteps({
+      gridSize: 5,
+      start: { x: 0, y: 0 },
+      goal: { x: 4, y: 0 },
+      obstacles: [{ x: 2, y: 1, hasAlien: true }],
+    });
+    expect(steps).toBe(10);
+
+    const optimal = findOptimalCommands({
+      gridSize: 5,
+      start: { x: 0, y: 0, dir: 'S' },
+      goal: { x: 4, y: 0 },
+      obstacles: [{ x: 2, y: 1, hasAlien: true }],
+    });
+    expect(optimal).toBeGreaterThanOrEqual(10);
+  });
+
+  it('generates solvable boards for all 10 levels with start and goal safely away from alien rocks', () => {
     for (let level = 1; level <= MAX_LEVEL; level += 1) {
       const board = generateBoard(level);
+      const { alienCount } = getLevelConfig(level);
       const obstacleSet = new Set(board.obstacles.map((o) => `${o.x},${o.y}`));
+      const alienRocks = board.obstacles.filter((o) => o.hasAlien);
 
       expect(board.level).toBe(level);
+      expect(alienRocks).toHaveLength(alienCount);
       expect(obstacleSet.has(`${board.start.x},${board.start.y}`)).toBe(false);
       expect(obstacleSet.has(`${board.goal.x},${board.goal.y}`)).toBe(false);
+      for (const alien of alienRocks) {
+        expect(Math.max(Math.abs(board.start.x - alien.x), Math.abs(board.start.y - alien.y))).toBeGreaterThanOrEqual(2);
+        expect(Math.max(Math.abs(board.goal.x - alien.x), Math.abs(board.goal.y - alien.y))).toBeGreaterThanOrEqual(2);
+      }
       expect(board.minSteps).toBeGreaterThanOrEqual(4);
       expect(board.parMoves).toBeGreaterThanOrEqual(board.minSteps);
       expect(

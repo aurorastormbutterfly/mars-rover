@@ -25,12 +25,40 @@ export function getLevelConfig(rawLevel) {
   const obstacleCount = Math.floor(gridSize * gridSize * obstacleRatio);
   // Start and goal are always at least 4 grid steps apart, growing with level
   const minSteps = Math.min(gridSize + 2, 4 + Math.floor((level - 1) / 2));
+  // Aliens appear from level 3 onwards, capped at 3
+  let alienCount = 0;
+  if (level >= 8) {
+    alienCount = 3;
+  } else if (level >= 5) {
+    alienCount = 2;
+  } else if (level >= 3) {
+    alienCount = 1;
+  }
 
-  return { level, gridSize, obstacleCount, minSteps };
+  return { level, gridSize, obstacleCount, alienCount, minSteps };
+}
+
+function buildBlockedCellSet(obstacles) {
+  const blocked = new Set();
+  for (const obstacle of obstacles) {
+    blocked.add(`${obstacle.x},${obstacle.y}`);
+    if (obstacle.hasAlien) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          blocked.add(`${obstacle.x + dx},${obstacle.y + dy}`);
+        }
+      }
+    }
+  }
+  return blocked;
 }
 
 export function findShortestGridSteps({ gridSize, start, goal, obstacles = [] }) {
-  const obstacleSet = new Set(obstacles.map((o) => `${o.x},${o.y}`));
+  const blockedSet = buildBlockedCellSet(obstacles);
+  if (blockedSet.has(`${start.x},${start.y}`) || blockedSet.has(`${goal.x},${goal.y}`)) {
+    return null;
+  }
+
   const visited = new Set([`${start.x},${start.y}`]);
   const queue = [{ x: start.x, y: start.y, dist: 0 }];
 
@@ -45,7 +73,7 @@ export function findShortestGridSteps({ gridSize, start, goal, obstacles = [] })
       const ny = y + dy;
       const key = `${nx},${ny}`;
 
-      if (isInsideGrid(nx, ny, gridSize) && !obstacleSet.has(key) && !visited.has(key)) {
+      if (isInsideGrid(nx, ny, gridSize) && !blockedSet.has(key) && !visited.has(key)) {
         visited.add(key);
         queue.push({ x: nx, y: ny, dist: dist + 1 });
       }
@@ -56,7 +84,11 @@ export function findShortestGridSteps({ gridSize, start, goal, obstacles = [] })
 }
 
 export function findOptimalCommands({ gridSize, start, goal, obstacles = [] }) {
-  const obstacleSet = new Set(obstacles.map((o) => `${o.x},${o.y}`));
+  const blockedSet = buildBlockedCellSet(obstacles);
+  if (blockedSet.has(`${start.x},${start.y}`) || blockedSet.has(`${goal.x},${goal.y}`)) {
+    return null;
+  }
+
   const startKey = `${start.x},${start.y},${start.dir}`;
   const visited = new Set([startKey]);
   const queue = [{ x: start.x, y: start.y, dir: start.dir, dist: 0 }];
@@ -80,7 +112,7 @@ export function findOptimalCommands({ gridSize, start, goal, obstacles = [] }) {
       const stateKey = `${next.x},${next.y},${next.dir}`;
       if (
         isInsideGrid(next.x, next.y, gridSize) &&
-        !obstacleSet.has(cellKey) &&
+        !blockedSet.has(cellKey) &&
         !visited.has(stateKey)
       ) {
         visited.add(stateKey);
@@ -96,11 +128,15 @@ function randomInt(max, rng) {
   return Math.floor(rng() * max);
 }
 
+function isSafeDistanceFrom(a, b, minChebyshev) {
+  return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) >= minChebyshev;
+}
+
 export function generateBoard(rawLevel, rng = Math.random) {
-  const { level, gridSize, obstacleCount, minSteps } = getLevelConfig(rawLevel);
+  const { level, gridSize, obstacleCount, alienCount, minSteps } = getLevelConfig(rawLevel);
 
   // Retry random generation until we get a solvable board with >= minSteps separation
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
     const start = {
       x: randomInt(gridSize, rng),
       y: randomInt(gridSize, rng),
@@ -132,6 +168,32 @@ export function generateBoard(rawLevel, rng = Math.random) {
       }
     }
 
+    if (alienCount > 0) {
+      const eligibleIndices = [];
+      for (let i = 0; i < obstacles.length; i += 1) {
+        if (
+          isSafeDistanceFrom(obstacles[i], start, 2) &&
+          isSafeDistanceFrom(obstacles[i], goal, 2)
+        ) {
+          eligibleIndices.push(i);
+        }
+      }
+
+      if (eligibleIndices.length < alienCount) {
+        continue;
+      }
+
+      // Fisher-Yates shuffle on eligible rock indices
+      for (let i = eligibleIndices.length - 1; i > 0; i -= 1) {
+        const j = randomInt(i + 1, rng);
+        [eligibleIndices[i], eligibleIndices[j]] = [eligibleIndices[j], eligibleIndices[i]];
+      }
+
+      for (let k = 0; k < alienCount; k += 1) {
+        obstacles[eligibleIndices[k]] = { ...obstacles[eligibleIndices[k]], hasAlien: true };
+      }
+    }
+
     const shortestSteps = findShortestGridSteps({ gridSize, start, goal, obstacles });
     if (shortestSteps !== null && shortestSteps >= minSteps) {
       const parMoves = findOptimalCommands({ gridSize, start, goal, obstacles });
@@ -147,10 +209,19 @@ export function generateBoard(rawLevel, rng = Math.random) {
     }
   }
 
-  // Deterministic fallback guaranteed to satisfy >= 4 steps
+  // Deterministic fallback guaranteed to satisfy >= 4 steps and alien buffer
   const start = { x: 0, y: gridSize - 1, dir: 'N' };
   const goal = { x: gridSize - 1, y: 0 };
-  const obstacles = [{ x: Math.floor(gridSize / 2), y: Math.floor(gridSize / 2) }];
+  const fallbackCandidates = [
+    { x: 0, y: 0 },
+    { x: gridSize - 1, y: gridSize - 1 },
+    { x: Math.floor(gridSize / 2), y: Math.floor(gridSize / 2) },
+  ];
+  const obstacles =
+    alienCount > 0
+      ? fallbackCandidates.slice(0, alienCount).map((pos) => ({ ...pos, hasAlien: true }))
+      : [{ x: Math.floor(gridSize / 2), y: Math.floor(gridSize / 2) }];
+
   return {
     level,
     gridSize,

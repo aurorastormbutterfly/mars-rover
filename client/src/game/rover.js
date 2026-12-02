@@ -16,6 +16,15 @@ const TERRAIN_TYPES = [
   'Sedimentary ridge',
 ];
 
+export const ALIEN_REPORTS = [
+  'A curious Martian popped out and unscrewed the left rear wheel bolt.',
+  'A curious alien emerged from behind the rock and pocketed the solar antenna.',
+  'A tiny green hand reached out and left dusty smudges all over the camera lens.',
+  'A curious Martian borrowed the soil sample scoop and wandered back behind the rock.',
+  'An inquisitive alien unplugged the telemetry cable to inspect the blinking lights.',
+  'A curious Martian swapped the compass sensor for a shiny pebble.',
+];
+
 export function parseCommands(input) {
   const cleaned = String(input ?? '')
     .toUpperCase()
@@ -49,6 +58,17 @@ export function isInsideGrid(x, y, gridSize) {
   return x >= 0 && y >= 0 && x < gridSize && y < gridSize;
 }
 
+export function findTriggeredAlien(x, y, obstacles = []) {
+  for (const obstacle of obstacles) {
+    if (!obstacle.hasAlien) continue;
+    const chebyshevDist = Math.max(Math.abs(x - obstacle.x), Math.abs(y - obstacle.y));
+    if (chebyshevDist <= 1) {
+      return obstacle;
+    }
+  }
+  return null;
+}
+
 function countAdjacentObstacles(pos, obstacleSet) {
   let count = 0;
   for (const { dx, dy } of Object.values(DELTAS)) {
@@ -59,7 +79,14 @@ function countAdjacentObstacles(pos, obstacleSet) {
   return count;
 }
 
-function buildScanReport({ position, goal, obstacleSet, reachedGoal, passedGoal }) {
+function buildScanReport({
+  position,
+  goal,
+  obstacleSet,
+  reachedGoal,
+  passedGoal,
+  alienEncounter = null,
+}) {
   const distanceToTarget = Math.abs(position.x - goal.x) + Math.abs(position.y - goal.y);
   const terrainIndex = (position.x * 7 + position.y * 13) % TERRAIN_TYPES.length;
 
@@ -71,10 +98,18 @@ function buildScanReport({ position, goal, obstacleSet, reachedGoal, passedGoal 
     distanceToTarget,
     nearbyObstacles: countAdjacentObstacles(position, obstacleSet),
     terrain: reachedGoal ? 'Beacon B landing zone' : TERRAIN_TYPES[terrainIndex],
+    alienEncounter,
   };
 }
 
-export function simulateRoute({ gridSize, start, goal, obstacles = [], commands = [] }) {
+export function simulateRoute({
+  gridSize,
+  start,
+  goal,
+  obstacles = [],
+  commands = [],
+  rng = Math.random,
+}) {
   const obstacleSet = new Set(obstacles.map((o) => `${o.x},${o.y}`));
   let current = { x: start.x, y: start.y, dir: start.dir };
 
@@ -127,6 +162,40 @@ export function simulateRoute({ gridSize, start, goal, obstacles = [], commands 
     }
 
     current = { ...current, x: nextX, y: nextY };
+
+    const triggeredAlien = findTriggeredAlien(current.x, current.y, obstacles);
+    if (triggeredAlien) {
+      const alienAt = { x: triggeredAlien.x, y: triggeredAlien.y };
+      const reportIndex = Math.min(
+        ALIEN_REPORTS.length - 1,
+        Math.floor(rng() * ALIEN_REPORTS.length)
+      );
+      steps.push({
+        ...current,
+        command,
+        status: 'alien_encounter',
+        alienAt,
+      });
+      return {
+        steps,
+        finalPosition: current,
+        outcome: 'alien_encounter',
+        blockedAt: alienAt,
+        moveCount,
+        scanReport: buildScanReport({
+          position: current,
+          goal,
+          obstacleSet,
+          reachedGoal: false,
+          passedGoal,
+          alienEncounter: {
+            alienAt,
+            message: ALIEN_REPORTS[reportIndex],
+          },
+        }),
+      };
+    }
+
     if (current.x === goal.x && current.y === goal.y) {
       passedGoal = true;
     }
